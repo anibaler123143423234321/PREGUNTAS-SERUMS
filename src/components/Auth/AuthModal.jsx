@@ -31,7 +31,7 @@ export function AuthModal({ isOpen, onClose }) {
           width: '100%',
           maxWidth: '440px',
           padding: '1.5rem',
-          boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
+          boxShadow: 'var(--shadow-lg)',
           textAlign: 'center'
         }}
         onClick={(e) => e.stopPropagation()}
@@ -43,35 +43,35 @@ export function AuthModal({ isOpen, onClose }) {
         </div>
 
         {/* Logo & Header */}
-        <div style={{ width: '48px', height: '48px', margin: '0 auto 0.85rem auto', background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(2, 132, 199, 0.3)' }}>
+        <div style={{ width: '48px', height: '48px', margin: '0 auto 0.85rem auto', background: 'linear-gradient(135deg, color-mix(in oklab, var(--primary) 34%, transparent) 0%, color-mix(in oklab, var(--primary) 34%, transparent) 100%)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid color-mix(in oklab, var(--primary) 34%, transparent)' }}>
           <Sparkles size={24} color="var(--primary)" />
         </div>
 
-        <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 0.4rem 0', color: 'var(--text-main)' }}>
+        <h3 style={{ fontSize: '1.25rem', fontWeight: 600, margin: '0 0 0.4rem 0', color: 'var(--text-main)' }}>
           Acceso CODESOFT SERUMS
         </h3>
-        <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0 0 1.25rem 0', lineHeight: 1.45 }}>
+        <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: '0 0 1.25rem 0', lineHeight: 1.45 }}>
           Inicia sesión con tu cuenta de Google para sincronizar automáticamente tus exámenes, banco de fallos y simulacros en la nube.
         </p>
 
         {/* Benefits List */}
-        <div style={{ textAlign: 'left', background: 'var(--bg-surface)', padding: '0.85rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)', marginBottom: '1.25rem', fontSize: '0.78rem' }}>
+        <div style={{ textAlign: 'left', background: 'var(--bg-surface)', padding: '0.85rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)', marginBottom: '1.25rem', fontSize: '0.8125rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.4rem', color: 'var(--text-main)' }}>
-            <CheckCircle size={14} color="#10b981" />
+            <CheckCircle size={14} color="var(--success)" />
             <span>Sincronización multi-dispositivo (PC, Tablet, Móvil)</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.4rem', color: 'var(--text-main)' }}>
-            <CheckCircle size={14} color="#10b981" />
+            <CheckCircle size={14} color="var(--success)" />
             <span>Historial y estadísticas de puntaje vigesimal guardados</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-main)' }}>
-            <CheckCircle size={14} color="#10b981" />
+            <CheckCircle size={14} color="var(--success)" />
             <span>Respaldo instantáneo en Supabase Cloud</span>
           </div>
         </div>
 
         {error && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', color: 'var(--danger)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-xs)', fontSize: '0.75rem', marginBottom: '1rem', textAlign: 'left' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', color: 'var(--danger)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-xs)', fontSize: '0.8125rem', marginBottom: '1rem', textAlign: 'left' }}>
             <AlertCircle size={14} style={{ flexShrink: 0 }} />
             <span>{error}</span>
           </div>
@@ -125,8 +125,8 @@ export function AuthModal({ isOpen, onClose }) {
           <span>{loading ? 'Conectando con Google...' : 'Continuar con Google'}</span>
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-          <ShieldCheck size={13} color="#10b981" />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+          <ShieldCheck size={13} color="var(--success)" />
           <span>Acceso seguro protegido por Supabase Auth & Google Cloud</span>
         </div>
       </div>

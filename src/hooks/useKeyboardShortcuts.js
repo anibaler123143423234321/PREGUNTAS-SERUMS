@@ -12,7 +12,11 @@ export function useKeyboardShortcuts({
 
     const handleKeyDown = (e) => {
       // No activar si el usuario esta escribiendo en un input o textarea
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable) return;
+      // Respetar los atajos del sistema (Cmd/Ctrl+C, Cmd+F, etc.)
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Con un modal abierto (guía, resultados, ficha) el teclado es del modal
+      if (document.querySelector('.modal-backdrop, .modal-overlay')) return;
 
       const key = e.key.toUpperCase();
 

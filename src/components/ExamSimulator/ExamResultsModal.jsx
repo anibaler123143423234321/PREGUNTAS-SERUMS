@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { Award, CheckCircle2, XCircle, HelpCircle, ArrowRight, RotateCcw, Eye, Sparkles } from 'lucide-react';
+import { RotateCcw, Eye, X } from 'lucide-react';
 import { CATEGORIES } from '../../data/categories';
 
 export function ExamResultsModal({
@@ -9,6 +9,25 @@ export function ExamResultsModal({
   onReviewAnswers,
   onRestartExam
 }) {
+  const isPassed = !!results?.isPassed;
+
+  useEffect(() => {
+    if (!isPassed) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    confetti({
+      particleCount: 90,
+      spread: 70,
+      origin: { y: 0.55 },
+      colors: ['#2c5877', '#2e7a4e', '#93600f', '#f3f1ec']
+    });
+  }, [isPassed]);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && onClose) onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   if (!results) return null;
 
   const {
@@ -17,126 +36,112 @@ export function ExamResultsModal({
     correctCount,
     incorrectCount,
     unansweredCount,
-    totalQuestions,
-    isPassed,
     feedback,
     categoryStats
   } = results;
 
-  useEffect(() => {
-    if (isPassed) {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 }
-      });
-    }
-  }, [isPassed]);
+  // Áreas de la más débil a la más fuerte: lo primero que se lee es qué repasar
+  const areas = Object.entries(categoryStats)
+    .map(([catKey, stats]) => ({
+      catKey,
+      cat: CATEGORIES[catKey] || { name: catKey, color: 'var(--primary)' },
+      stats,
+      percent: stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0
+    }))
+    .sort((a, b) => a.percent - b.percent);
 
   return (
-    <div className="modal-backdrop" id="results-modal-backdrop">
-      <div className="modal-content" id="results-modal-content">
-        {/* Header Display */}
-        <div className="score-display-card">
-          <div
-            className="score-badge"
-            style={{
-              backgroundColor: isPassed ? 'var(--success-bg)' : 'var(--danger-bg)',
-              color: isPassed ? 'var(--success)' : 'var(--danger)',
-              border: `1px solid ${isPassed ? 'var(--success-border)' : 'var(--danger-border)'}`
-            }}
+    <div className="modal-backdrop" id="results-modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-content"
+        id="results-modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="results-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {onClose && (
+          <button
+            type="button"
+            className="icon-circle-btn"
+            onClick={onClose}
+            aria-label="Cerrar resultados"
+            style={{ position: 'absolute', top: '1rem', right: '1rem' }}
           >
-            {feedback.badge}
-          </div>
+            <X size={18} />
+          </button>
+        )}
 
+        <span className="eyebrow">Resultado del simulacro</span>
+
+        <div className="score-display-card">
           <div className="score-vigesimal">
             {vigesimalGrade.toFixed(2)}
-            <span style={{ fontSize: '1.5rem', color: 'var(--text-muted)', fontWeight: 600 }}>/ 20</span>
+            <small> / 20</small>
           </div>
-
-          <h2 style={{ fontSize: '1.4rem', marginBottom: '0.4rem' }}>{feedback.title}</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', maxWidth: '520px', margin: '0 auto' }}>
-            {feedback.message}
-          </p>
+          <div>
+            <span
+              className="score-badge"
+              style={{
+                backgroundColor: isPassed ? 'var(--success-bg)' : 'var(--danger-bg)',
+                color: isPassed ? 'var(--success)' : 'var(--danger)',
+                border: `1px solid ${isPassed ? 'var(--success-border)' : 'var(--danger-border)'}`
+              }}
+            >
+              {feedback.badge}
+            </span>
+            <h2 id="results-title" style={{ fontSize: '1.5rem', marginBottom: '0.35rem' }}>{feedback.title}</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', maxWidth: '46ch' }}>
+              {feedback.message}
+            </p>
+          </div>
         </div>
 
-        {/* Global Stats Grid */}
         <div className="stats-breakdown-grid">
           <div className="stat-box">
-            <div className="stat-box-val" style={{ color: 'var(--success)' }}>
-              {correctCount}
-            </div>
-            <div className="stat-box-lbl">Aciertos ({percentage}%)</div>
+            <div className="stat-box-val" style={{ color: 'var(--success)' }}>{correctCount}</div>
+            <div className="stat-box-lbl">Aciertos · {percentage}%</div>
           </div>
-
           <div className="stat-box">
-            <div className="stat-box-val" style={{ color: 'var(--danger)' }}>
-              {incorrectCount}
-            </div>
-            <div className="stat-box-lbl">Desaciertos</div>
+            <div className="stat-box-val" style={{ color: 'var(--danger)' }}>{incorrectCount}</div>
+            <div className="stat-box-lbl">Errores</div>
           </div>
-
           <div className="stat-box">
-            <div className="stat-box-val" style={{ color: 'var(--warning)' }}>
-              {unansweredCount}
-            </div>
-            <div className="stat-box-lbl">Sin Responder</div>
+            <div className="stat-box-val" style={{ color: 'var(--text-muted)' }}>{unansweredCount}</div>
+            <div className="stat-box-lbl">En blanco</div>
           </div>
         </div>
 
-        {/* Performance by Specialty */}
-        <div style={{ marginBottom: '2rem' }}>
-          <h3 style={{ fontSize: '1.1rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Sparkles size={18} color="var(--primary)" />
-            Rendimiento por Especialidad Médica
-          </h3>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            {Object.entries(categoryStats).map(([catKey, stats]) => {
-              const cat = CATEGORIES[catKey] || { name: catKey, color: '#0ea5e9' };
-              const catPercent = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0;
-
-              return (
-                <div key={catKey} className="cat-progress-item">
-                  <div className="cat-progress-labels">
-                    <span style={{ color: 'var(--text-main)' }}>{cat.name}</span>
-                    <span style={{ color: cat.color }}>
-                      {stats.correct}/{stats.total} ({catPercent}%)
-                    </span>
-                  </div>
-                  <div className="progress-bar-bg">
-                    <div
-                      className="progress-bar-fill"
-                      style={{
-                        width: `${catPercent}%`,
-                        backgroundColor: cat.color
-                      }}
-                    />
-                  </div>
+        <section style={{ marginBottom: '1.75rem' }} aria-labelledby="areas-title">
+          <h3 id="areas-title" style={{ fontSize: '1.125rem', marginBottom: '0.25rem' }}>Aciertos por área</h3>
+          <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
+            De la más débil a la más fuerte.
+          </p>
+          <div style={{ display: 'grid', gap: '0.9rem' }}>
+            {areas.map(({ catKey, cat, stats, percent }) => (
+              <div key={catKey} className="cat-progress-item">
+                <div className="cat-progress-labels">
+                  <span style={{ color: 'var(--text-main)' }}>{cat.name}</span>
+                  <span style={{ color: 'var(--text-main)' }}>
+                    {stats.correct} de {stats.total} · {percent}%
+                  </span>
                 </div>
-              );
-            })}
+                <div className="progress-bar-bg" aria-hidden="true">
+                  <div className="progress-bar-fill" style={{ width: `${percent}%`, backgroundColor: cat.color }} />
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        </section>
 
-        {/* Modal Action Buttons */}
-        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <button
-            id="btn-modal-restart"
-            className="btn-secondary"
-            onClick={onRestartExam}
-          >
+        <div className="modal-actions">
+          <button id="btn-modal-restart" type="button" className="btn-secondary" onClick={onRestartExam}>
             <RotateCcw size={16} />
-            <span>Repetir Simulacro</span>
+            <span>Repetir el simulacro</span>
           </button>
-
-          <button
-            id="btn-modal-review"
-            className="btn-primary"
-            onClick={onReviewAnswers}
-          >
+          <button id="btn-modal-review" type="button" className="btn-primary" onClick={onReviewAnswers}>
             <Eye size={16} />
-            <span>Revisar Respuestas y Claves</span>
+            <span>Revisar respuestas</span>
           </button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Bookmark, Trash2, Play, Sparkles, CheckCircle2, ChevronRight } from 'lucide-react';
+import { AlertTriangle, Bookmark, Trash2, Play, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { CATEGORIES } from '../../data/categories';
 import { QuestionCard } from '../ExamSimulator/QuestionCard';
 
@@ -19,17 +19,17 @@ export function MistakeBank({
   const savedList = Object.values(savedQuestions);
   const currentList = activeSubTab === 'mistakes' ? mistakes : savedList;
 
-  const handleStartPractice = () => {
+  const handleStartPractice = (startAt = 0) => {
     if (currentList.length > 0) {
       setPracticeMode(true);
-      setCurrentIndex(0);
+      setCurrentIndex(Math.min(Math.max(0, startAt), currentList.length - 1));
       setUserAnswers({});
     }
   };
 
   const handleSelectOption = (letter) => {
     const currentQ = currentList[currentIndex];
-    if (!currentQ) return;
+    if (!currentQ || userAnswers[currentQ.id]) return;
     setUserAnswers((prev) => ({
       ...prev,
       [currentQ.id]: letter
@@ -42,16 +42,19 @@ export function MistakeBank({
     const selectedOption = currentQ ? userAnswers[currentQ.id] : null;
 
     return (
-      <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-          <h3 style={{ fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <AlertTriangle size={20} color="var(--warning)" />
-            Entrenamiento Focalizado: {activeSubTab === 'mistakes' ? 'Banco de Errores' : 'Guardadas'}
-          </h3>
-          <button className="btn-secondary" onClick={() => setPracticeMode(false)}>
-            Salir del Entrenamiento
+      <div className="tutor-card-wrap">
+        <header className="page-head">
+          <div>
+            <span className="eyebrow">{activeSubTab === 'mistakes' ? 'Repaso de errores' : 'Repaso de guardadas'}</span>
+            <h1 className="page-title">
+              {currentList.length === 1 ? 'Una pregunta por repasar' : `${currentList.length} preguntas por repasar`}
+            </h1>
+          </div>
+          <button type="button" className="btn-secondary" onClick={() => setPracticeMode(false)}>
+            <ArrowLeft size={16} />
+            <span>Volver a la lista</span>
           </button>
-        </div>
+        </header>
 
         {currentQ && (
           <QuestionCard
@@ -76,98 +79,98 @@ export function MistakeBank({
 
   return (
     <div className="mistake-bank-view" id="mistake-bank-view">
-      {/* Subtabs and Actions */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button
-            id="subtab-mistakes"
-            className={`btn-secondary ${activeSubTab === 'mistakes' ? 'active' : ''}`}
-            onClick={() => setActiveSubTab('mistakes')}
-            style={{
-              backgroundColor: activeSubTab === 'mistakes' ? 'var(--primary)' : 'var(--bg-surface)',
-              color: activeSubTab === 'mistakes' ? '#ffffff' : 'var(--text-secondary)'
-            }}
-          >
-            <AlertTriangle size={17} />
-            <span>Preguntas Erradas ({mistakes.length})</span>
-          </button>
-
-          <button
-            id="subtab-saved"
-            className={`btn-secondary ${activeSubTab === 'saved' ? 'active' : ''}`}
-            onClick={() => setActiveSubTab('saved')}
-            style={{
-              backgroundColor: activeSubTab === 'saved' ? 'var(--primary)' : 'var(--bg-surface)',
-              color: activeSubTab === 'saved' ? '#ffffff' : 'var(--text-secondary)'
-            }}
-          >
-            <Bookmark size={17} />
-            <span>Guardadas / Favoritas ({savedList.length})</span>
-          </button>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">Banco de errores</span>
+          <h1 className="page-title">Tus errores y preguntas guardadas</h1>
         </div>
-
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <div className="btn-row-inline">
           {currentList.length > 0 && (
-            <button
-              id="btn-practice-mistakes"
-              className="btn-primary"
-              onClick={handleStartPractice}
-            >
+            <button id="btn-practice-mistakes" type="button" className="btn-primary" onClick={() => handleStartPractice(0)}>
               <Play size={16} />
-              <span>Entrenar estas {currentList.length} preguntas</span>
+              <span>Repasar {currentList.length === 1 ? 'esta pregunta' : `estas ${currentList.length} preguntas`}</span>
             </button>
           )}
-
           {activeSubTab === 'mistakes' && mistakes.length > 0 && (
             <button
               id="btn-clear-mistakes"
-              className="btn-danger"
-              onClick={onClearMistakes}
-              title="Borrar historial de preguntas falladas"
+              type="button"
+              className="btn-secondary"
+              style={{ color: 'var(--danger)' }}
+              onClick={() => {
+                if (window.confirm(`¿Borrar tus ${mistakes.length} errores guardados? No se puede deshacer.`)) {
+                  onClearMistakes();
+                }
+              }}
             >
               <Trash2 size={16} />
-              <span>Limpiar Errores</span>
+              <span>Vaciar errores</span>
             </button>
           )}
         </div>
+      </header>
+
+      <div className="filter-row" role="tablist" aria-label="Listas" style={{ marginBottom: '1.25rem' }}>
+        <button
+          id="subtab-mistakes"
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'mistakes'}
+          className={`chip ${activeSubTab === 'mistakes' ? 'is-active' : ''}`}
+          onClick={() => setActiveSubTab('mistakes')}
+        >
+          <AlertTriangle size={15} />
+          <span>Errores ({mistakes.length})</span>
+        </button>
+        <button
+          id="subtab-saved"
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'saved'}
+          className={`chip ${activeSubTab === 'saved' ? 'is-active' : ''}`}
+          onClick={() => setActiveSubTab('saved')}
+        >
+          <Bookmark size={15} />
+          <span>Guardadas ({savedList.length})</span>
+        </button>
       </div>
 
-      {/* List Display */}
       {currentList.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '4rem 2rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'var(--bg-surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem auto' }}>
-            {activeSubTab === 'mistakes' ? <CheckCircle2 size={32} color="var(--success)" /> : <Bookmark size={32} color="var(--primary)" />}
-          </div>
-          <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
-            {activeSubTab === 'mistakes' ? '¡Excelente! No tienes preguntas erradas registradas.' : 'No tienes preguntas guardadas aún.'}
-          </h3>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', maxWidth: '480px', margin: '0 auto' }}>
+        <div className="empty-state">
+          <span className="empty-state-icon">
+            {activeSubTab === 'mistakes' ? <CheckCircle2 size={26} color="var(--success)" /> : <Bookmark size={26} />}
+          </span>
+          <p className="empty-state-title">
+            {activeSubTab === 'mistakes' ? 'No tienes errores guardados.' : 'Aún no guardas preguntas.'}
+          </p>
+          <p className="empty-state-body">
             {activeSubTab === 'mistakes'
-              ? 'A medida que completes simulacros, las preguntas en las que falles se guardarán aquí automáticamente para reentrenarlas.'
-              : 'Haz clic en el ícono de marcador en cualquier pregunta para guardarla aquí para repaso futuro.'}
+              ? 'Cuando falles una pregunta en el simulacro o en el modo tutor, aparecerá aquí para repasarla.'
+              : 'Pulsa el marcador de cualquier pregunta para guardarla aquí.'}
           </p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div className="result-list">
           {currentList.map((q, idx) => {
             const cat = CATEGORIES[q.category] || CATEGORIES.all;
+            const isOfficial = !q.whyThisQuestion && !String(q.id).startsWith('ai-gen') && !!q.year;
             return (
               <div
                 key={q.id}
-                style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '1.25rem 1.5rem',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '1rem',
-                  transition: 'var(--transition)'
+                className="result-card"
+                role="button"
+                tabIndex={0}
+                aria-label={`Repasar desde esta pregunta: ${q.question.slice(0, 80)}`}
+                onClick={() => handleStartPractice(idx)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    handleStartPractice(idx);
+                  }
                 }}
               >
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
+                <div className="result-card-main">
+                  <div className="result-card-meta">
                     <span
                       className="category-tag"
                       style={{
@@ -178,32 +181,32 @@ export function MistakeBank({
                     >
                       {cat.shortName}
                     </span>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      {q.year} • Pregunta {q.number}
-                    </span>
+                    <span>{isOfficial ? `SERUMS ${q.year} · pregunta ${q.number}` : 'Generada con IA'}</span>
                   </div>
-                  <p style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '0.3rem' }}>
-                    {q.question}
-                  </p>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--success)', fontWeight: 500 }}>
+                  <p className="result-card-question">{q.question}</p>
+                  <p className="result-card-key">
                     Clave {q.correctAnswer}: {q.options[q.correctAnswer]}
                   </p>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  {activeSubTab === 'mistakes' && (
+                <div className="result-card-tools" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  {activeSubTab === 'mistakes' ? (
                     <button
+                      type="button"
                       className="tool-icon-btn"
                       onClick={() => onRemoveMistake(q.id)}
+                      aria-label="Quitar de la lista de errores"
                       title="Quitar de la lista de errores"
                     >
                       <Trash2 size={16} />
                     </button>
-                  )}
-                  {activeSubTab === 'saved' && (
+                  ) : (
                     <button
+                      type="button"
                       className="tool-icon-btn saved"
                       onClick={() => onToggleSave(q)}
+                      aria-pressed="true"
+                      aria-label="Quitar de guardadas"
                       title="Quitar de guardadas"
                     >
                       <Bookmark size={16} />

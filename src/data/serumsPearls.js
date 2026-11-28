@@ -78,18 +78,18 @@ export const SERUMS_PEARLS_BY_CATEGORY = {
 
 // Chips de inspiración temática rápida para el postulante SERUMS
 export const HIGH_YIELD_TOPIC_PILLS = [
-  { label: '💊 NTS Anemia 2024', topic: 'NTS Anemia 213-MINSA 2024 dosificacion prevencion y tratamiento lactantes' },
-  { label: '🦟 Dengue & Alarma', topic: 'Dengue signos de alarma hidratacion y contraindicacion AINEs e IM' },
-  { label: '⚡ Zuspan Preeclampsia', topic: 'Esquema Zuspan Sulfato de Magnesio toxicidad y Gluconato de Calcio' },
-  { label: '🫁 TBC GeneXpert', topic: 'Tuberculosis NTS 221-2024 GeneXpert MTB/RIF y esquema 2HREZ' },
-  { label: '💉 Bloqueo Sarampión', topic: 'Brote de Sarampión bloqueo 25 manzanas y Vitamina A' },
-  { label: '🩸 Código Rojo 4T', topic: 'Hemorragia posparto Codigo Rojo 4T oxitocina y acido tranexamico' },
-  { label: '🏥 Categorización I-1 a I-4', topic: 'Categorizacion NTS 021 diferencias resolutivas I-1 I-2 I-3 e I-4' },
-  { label: '🌡️ Cadena de Frío', topic: 'Cadena de Frio MINSA conservacion vacunas y ruptura termica' },
-  { label: '🐍 Accidente Bothrópico', topic: 'Accidente ofidico Bothrops jergon suero antiofidico polivalente' },
-  { label: '📊 Canal Endémico', topic: 'Vigilancia epidemiologica canal endemico zonas y notificacion VEA' },
-  { label: '🩺 Triaje P1 a P4', topic: 'Triaje en urgencias MINSA prioridades I II III y IV tiempos' },
-  { label: '👶 Vacunación VRS & ESAVI', topic: 'Vacuna VRS en gestantes y manejo anafilaxia posvacunal Adrenalina' }
+  { label: 'NTS Anemia 2024', topic: 'NTS Anemia 213-MINSA 2024 dosificacion prevencion y tratamiento lactantes' },
+  { label: 'Dengue & Alarma', topic: 'Dengue signos de alarma hidratacion y contraindicacion AINEs e IM' },
+  { label: 'Zuspan Preeclampsia', topic: 'Esquema Zuspan Sulfato de Magnesio toxicidad y Gluconato de Calcio' },
+  { label: 'TBC GeneXpert', topic: 'Tuberculosis NTS 221-2024 GeneXpert MTB/RIF y esquema 2HREZ' },
+  { label: 'Bloqueo Sarampión', topic: 'Brote de Sarampión bloqueo 25 manzanas y Vitamina A' },
+  { label: 'Código Rojo 4T', topic: 'Hemorragia posparto Codigo Rojo 4T oxitocina y acido tranexamico' },
+  { label: 'Categorización I-1 a I-4', topic: 'Categorizacion NTS 021 diferencias resolutivas I-1 I-2 I-3 e I-4' },
+  { label: 'Cadena de Frío', topic: 'Cadena de Frio MINSA conservacion vacunas y ruptura termica' },
+  { label: 'Accidente Bothrópico', topic: 'Accidente ofidico Bothrops jergon suero antiofidico polivalente' },
+  { label: 'Canal Endémico', topic: 'Vigilancia epidemiologica canal endemico zonas y notificacion VEA' },
+  { label: 'Triaje P1 a P4', topic: 'Triaje en urgencias MINSA prioridades I II III y IV tiempos' },
+  { label: 'Vacunación VRS & ESAVI', topic: 'Vacuna VRS en gestantes y manejo anafilaxia posvacunal Adrenalina' }
 ];
 
 export const PERU_SERUMS_LOCATIONS = [

@@ -1,174 +1,169 @@
-import React, { useState } from 'react';
-import { Printer, X, FileText, CheckCircle2, Sparkles, Eye, Download, BookOpen } from 'lucide-react';
-import { EXAM_YEARS, CATEGORIES } from '../../data/categories';
+import React, { useState, useEffect } from 'react';
+import { Printer, X } from 'lucide-react';
+import { EXAM_YEARS } from '../../data/categories';
+
+const TRIVIAL_EXPLANATION = /^La respuesta correcta es la opción [A-D]\b/;
+const PRINTABLE_EXAMS = EXAM_YEARS.filter((y) => !y.isCloud);
 
 export function ExportModal({
   allQuestions,
   onClose
 }) {
-  const [selectedYear, setSelectedYear] = useState('2026-II');
+  const [selectedYear, setSelectedYear] = useState(PRINTABLE_EXAMS[0]?.id || '2026-II');
   const [showAnswers, setShowAnswers] = useState(false);
   const [showPearls, setShowPearls] = useState(false);
-  const [columnsLayout, setColumnsLayout] = useState('2'); // '1' o '2' columnas
 
-  const printQuestions = allQuestions.filter((q) => {
-    if (selectedYear === 'all') return true;
-    return q.year === selectedYear;
-  });
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && onClose) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-  const handlePrint = () => {
-    window.print();
+  const printQuestions = allQuestions.filter((q) => selectedYear === 'all' || q.year === selectedYear);
+  const examName = PRINTABLE_EXAMS.find((y) => y.id === selectedYear)?.name || selectedYear;
+  const noteFor = (q) => {
+    if (q.pearl) return q.pearl;
+    if (q.explanation && !TRIVIAL_EXPLANATION.test(q.explanation.trim())) return q.explanation;
+    return '';
   };
 
   return (
     <div className="modal-backdrop export-modal-backdrop" id="export-modal-backdrop" onClick={onClose}>
-      <div className="modal-content export-modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '960px' }}>
-        
-        {/* Screen Only: Modal Header */}
-        <div className="no-print export-dialog-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.85rem' }}>
+      <div
+        className="modal-content export-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="no-print export-dialog-header">
           <div>
-            <h2 style={{ fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800 }}>
-              <Printer size={22} color="var(--primary)" />
-              Exportar e Imprimir Examen SERUMS
-            </h2>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-              Genera un cuadernillo de 100 preguntas de un proceso oficial, listo para imprimir o guardar en PDF.
-            </p>
+            <h2 id="export-title" className="export-title">Imprimir un examen</h2>
+            <p className="export-sub">Arma el cuadernillo de un proceso para resolverlo en papel o guardarlo en PDF.</p>
           </div>
-          <button className="tool-icon-btn" onClick={onClose} aria-label="Cerrar modal">
+          <button type="button" className="tool-icon-btn" onClick={onClose} aria-label="Cerrar" title="Cerrar (Esc)">
             <X size={18} />
           </button>
         </div>
 
-        {/* Screen Only: Configuration Bar */}
-        <div className="no-print export-config-panel" style={{ background: 'var(--bg-surface)', padding: '1.15rem', borderRadius: 'var(--radius-md)', marginBottom: '1.25rem', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-            
-            {/* Exam Select */}
-            <div style={{ minWidth: '220px' }}>
-              <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.35rem', fontWeight: 700 }}>
-                Proceso Oficial:
-              </label>
-              <select
-                className="exam-selector-select"
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
-                style={{ width: '100%', background: 'var(--bg-card)', color: 'var(--text-main)', padding: '0.5rem 0.8rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)' }}
-              >
-                {EXAM_YEARS.map((y) => (
-                  <option key={y.id} value={y.id}>
-                    {y.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Layout Options */}
-            <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.88rem', cursor: 'pointer', fontWeight: 500 }}>
-                <input
-                  type="checkbox"
-                  checked={showAnswers}
-                  onChange={(e) => setShowAnswers(e.target.checked)}
-                  style={{ width: '16px', height: '16px', accentColor: 'var(--primary)' }}
-                />
-                <span>Mostrar Claves de Respuesta</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.88rem', cursor: 'pointer', fontWeight: 500, opacity: !showAnswers ? 0.4 : 1 }}>
-                <input
-                  type="checkbox"
-                  checked={showPearls}
-                  onChange={(e) => setShowPearls(e.target.checked)}
-                  disabled={!showAnswers}
-                  style={{ width: '16px', height: '16px', accentColor: 'var(--primary)' }}
-                />
-                <span>Incluir Perlas Clínicas MINSA</span>
-              </label>
-            </div>
-
-            {/* Action Buttons */}
-            <div>
-              <button 
-                id="btn-trigger-print"
-                className="btn-primary" 
-                onClick={handlePrint}
-                style={{ padding: '0.75rem 1.6rem', fontSize: '0.95rem', fontWeight: 700 }}
-              >
-                <Printer size={18} />
-                <span>Imprimir / Guardar PDF ({printQuestions.length} Preguntas)</span>
-              </button>
-            </div>
-
+        <div className="no-print export-config-panel">
+          <div className="field export-field">
+            <label htmlFor="export-exam-select" className="field-label">Examen</label>
+            <select
+              id="export-exam-select"
+              className="field-input export-select"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(e.target.value)}
+            >
+              {PRINTABLE_EXAMS.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.name}{y.latest ? ' (último)' : ''}
+                </option>
+              ))}
+            </select>
           </div>
+
+          <div className="export-checks">
+            <label className="export-check">
+              <input
+                type="checkbox"
+                checked={showAnswers}
+                onChange={(e) => {
+                  setShowAnswers(e.target.checked);
+                  if (!e.target.checked) setShowPearls(false);
+                }}
+              />
+              <span>Marcar la clave de cada pregunta</span>
+            </label>
+            <label className={`export-check ${!showAnswers ? 'is-disabled' : ''}`}>
+              <input
+                type="checkbox"
+                checked={showPearls}
+                onChange={(e) => setShowPearls(e.target.checked)}
+                disabled={!showAnswers}
+              />
+              <span>Agregar perlas y comentarios</span>
+            </label>
+          </div>
+
+          <button
+            id="btn-trigger-print"
+            type="button"
+            className="btn-primary export-print-btn"
+            onClick={() => window.print()}
+            disabled={printQuestions.length === 0}
+          >
+            <Printer size={18} />
+            <span>Imprimir o guardar PDF</span>
+          </button>
         </div>
 
-        {/* Screen Preview Wrapper (scrollable on screen, full-page on print) */}
-        <div className="export-preview-scrollable-container" style={{ maxHeight: '440px', overflowY: 'auto', background: 'var(--bg-app)', padding: '1.25rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
-          
-          {/* Official Printable Exam Document (This will print 100% full-page) */}
+        <p className="no-print export-preview-label">
+          Vista previa · {printQuestions.length} {printQuestions.length === 1 ? 'pregunta' : 'preguntas'}
+        </p>
+
+        <div className="export-preview-scrollable-container">
           <div className="printable-exam-document" id="printable-exam-document">
-            
-            {/* Official MINSA Header */}
             <div className="print-header-block">
-              <div className="print-logo-row">
-                <div className="print-institution-title">
-                  <h2>MINISTERIO DE SALUD DEL PERÚ</h2>
-                  <h3>EVALUACIÓN PARA EL SERVICIO RURAL Y URBANO MARGINAL DE SALUD — SERUMS</h3>
-                  <h4>PROFESIÓN: MEDICINA HUMANA</h4>
-                </div>
+              <div className="print-institution-title">
+                <h2>CODESOFT SERUMS · Simulacro de práctica</h2>
+                <h3>Preguntas del examen {examName} de Medicina Humana</h3>
+                <h4>Tomadas del cuadernillo oficial publicado por el MINSA</h4>
               </div>
               <div className="print-exam-meta-bar">
-                <span><strong>PROCESO:</strong> {selectedYear === 'all' ? 'BANCO CONSOLIDADO MINSA (500 PREGUNTAS)' : `EVALUACIÓN OFICIAL ${selectedYear}`}</span>
-                <span><strong>TOTAL PREGUNTAS:</strong> {printQuestions.length}</span>
-                <span><strong>DURACIÓN OFICIAL:</strong> 120 MINUTOS</span>
+                <span><strong>Proceso:</strong> {selectedYear === 'all' ? '2024-II a 2026-II' : selectedYear}</span>
+                <span><strong>Preguntas:</strong> {printQuestions.length}</span>
+                <span><strong>Tiempo sugerido:</strong> {selectedYear === 'all' ? 'libre' : '120 minutos'}</span>
               </div>
               <div className="print-instructions-box">
-                <p><strong>INSTRUCCIONES:</strong> Lea atentamente cada enunciado y marque la alternativa correspondiente en la ficha óptica. Cada pregunta consta de una única respuesta válida. No se permite el uso de dispositivos electrónicos ni apuntes.</p>
+                <p>
+                  <strong>Indicaciones:</strong> lee cada enunciado y marca una sola alternativa. Resuélvelo sin apuntes ni celular, como el día del examen.
+                </p>
               </div>
             </div>
 
-            {/* Questions List */}
             <div className="print-questions-grid">
-              {printQuestions.map((q, idx) => (
-                <div key={q.id || idx} className="print-question-item">
-                  <div className="print-question-stem">
-                    <span className="print-q-number">{idx + 1}.</span> {q.question}
-                  </div>
-                  
-                  <div className="print-options-container">
-                    {Object.entries(q.options).map(([letter, text]) => {
-                      const isCorrect = showAnswers && letter === q.correctAnswer;
-                      return (
-                        <div key={letter} className={`print-option-row ${isCorrect ? 'is-correct-answer' : ''}`}>
-                          <span className="print-option-letter">{letter})</span>
-                          <span className="print-option-text">{text}</span>
-                          {isCorrect && <span className="print-correct-mark"> [CLAVE CORRECTA]</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {showAnswers && showPearls && (q.pearl || q.explanation) && (
-                    <div className="print-pearl-box">
-                      <strong>Fundamento & Perla SERUMS:</strong> {q.pearl || q.explanation}
+              {printQuestions.map((q, idx) => {
+                const note = showAnswers && showPearls ? noteFor(q) : '';
+                return (
+                  <div key={q.id || idx} className="print-question-item">
+                    <div className="print-question-stem">
+                      <span className="print-q-number">{idx + 1}.</span> {q.question}
                     </div>
-                  )}
-                </div>
-              ))}
+
+                    <div className="print-options-container">
+                      {Object.entries(q.options).map(([letter, text]) => {
+                        const isCorrect = showAnswers && letter === q.correctAnswer;
+                        return (
+                          <div key={letter} className={`print-option-row ${isCorrect ? 'is-correct-answer' : ''}`}>
+                            <span className="print-option-letter">{letter})</span>
+                            <span className="print-option-text">{text}</span>
+                            {isCorrect && <span className="print-correct-mark"> (clave)</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {note && (
+                      <div className="print-pearl-box">
+                        <strong>Perla:</strong> {note}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Answer Key Table at the End (Optional) */}
             {showAnswers && (
               <div className="print-answer-key-section">
                 <div className="print-key-header">
-                  <h3>CUADRO CONSOLIDADO DE CLAVES OFICIALES</h3>
-                  <p>Evaluación SERUMS Medicina — {selectedYear}</p>
+                  <h3>Claves</h3>
+                  <p>{examName} · Medicina Humana</p>
                 </div>
                 <div className="print-key-grid">
                   {printQuestions.map((q, idx) => (
-                    <div key={idx} className="print-key-cell">
-                      <span className="key-num">{idx + 1}:</span>
+                    <div key={q.id || idx} className="print-key-cell">
+                      <span className="key-num">{idx + 1}</span>
                       <span className="key-ans">{q.correctAnswer}</span>
                     </div>
                   ))}
@@ -176,14 +171,11 @@ export function ExportModal({
               </div>
             )}
 
-            {/* Document Footer */}
             <div className="print-document-footer">
-              <p>CODESOFT — Plataforma de Entrenamiento Médico de Alto Rendimiento • SERUMS 2026</p>
+              <p>CODESOFT SERUMS · material de práctica, no es un documento oficial del MINSA</p>
             </div>
-
           </div>
         </div>
-
       </div>
     </div>
   );

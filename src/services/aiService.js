@@ -4,14 +4,32 @@ import { CAREERS } from '../data/careers';
 import { getSupabaseClient } from './supabaseClient';
 import { sanitizeInput } from '../utils/securitySanitizer';
 
-// Clave por defecto desde variables de entorno (.env / Netlify). El usuario puede pegar otra en "⚙️ Claves".
-// Si no hay ninguna, se usa la función de servidor /.netlify/functions/ai-generate.
-const DEFAULT_API_KEY = import.meta.env.VITE_GROQ_API_KEY || import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.VITE_NVIDIA_API_KEY || '';
-const AI_KEY_STORAGE = 'serums_ai_active_api_key';
+// Configuración de IA en .env (ver .env.example). VITE_AI_BASE_URL + VITE_AI_API_KEY + VITE_AI_MODEL
+// sirven para cualquier API compatible con OpenAI (Groq, OpenRouter, Together…). Se siguen aceptando
+// VITE_GROQ_API_KEY, VITE_GEMINI_API_KEY y VITE_NVIDIA_API_KEY. Toda variable VITE_ queda dentro del
+// JavaScript público de la app. El usuario puede pegar otra clave en "⚙️ Claves"; si no hay ninguna,
+// se usa la función de servidor /.netlify/functions/ai-generate.
+const env = import.meta.env;
+const ENV_AI_KEY = (env.VITE_AI_API_KEY || '').trim();
+const ENV_AI_BASE_URL = (env.VITE_AI_BASE_URL || '').trim().replace(/\/+$/, '');
+const ENV_AI_MODEL = (env.VITE_AI_MODEL || '').trim();
+const ENV_AI_HOST = hostOf(ENV_AI_BASE_URL);
+const ENV_AI_IS_GROQ = !ENV_AI_BASE_URL || ENV_AI_HOST === 'api.groq.com';
+export const DEFAULT_API_KEY = (ENV_AI_KEY || env.VITE_GROQ_API_KEY || env.VITE_GEMINI_API_KEY || env.VITE_NVIDIA_API_KEY || '').trim();
+// Solo guarda una clave pegada por el usuario: la de .env nunca se copia aquí, así cambiarla en .env surte efecto.
+export const AI_KEY_STORAGE = 'serums_ai_custom_api_key';
 const SERVER_AI_ENDPOINT = '/.netlify/functions/ai-generate';
 const NVIDIA_MODEL = 'meta/llama-3.2-11b-vision-instruct';
-const GROQ_MODEL = 'openai/gpt-oss-120b'; // Ultra rápido (~2s) y máxima capacidad de razonamiento clínico
+const GROQ_BASE_URL = ENV_AI_IS_GROQ && ENV_AI_BASE_URL ? ENV_AI_BASE_URL : 'https://api.groq.com/openai/v1';
+export const GROQ_MODEL = (ENV_AI_IS_GROQ && ENV_AI_MODEL) || 'openai/gpt-oss-120b';
 const GEMINI_MODEL = 'gemini-3.8-flash'; // gemini-1.5-flash fue retirado por Google
+
+// Versiones anteriores copiaban la clave de .env a esta entrada y después la preferían sobre .env.
+try { localStorage.removeItem('serums_ai_active_api_key'); } catch { /* sin almacenamiento local */ }
+
+function hostOf(url) {
+  try { return new URL(url).hostname; } catch { return ''; }
+}
 
 export function getStoredAiKey() {
   try {
@@ -22,9 +40,10 @@ export function getStoredAiKey() {
   }
 }
 
-// Determinar proveedor de IA segun el formato de la clave
+// Determinar proveedor de IA: la clave de .env va a VITE_AI_BASE_URL; las demás se reconocen por su prefijo
 export function detectAiProvider(apiKey = '') {
   const key = apiKey.trim();
+  if (key && key === ENV_AI_KEY && !ENV_AI_IS_GROQ) return 'openai';
   if (key.startsWith('gsk_')) return 'groq';
   if (key.startsWith('AIzaSy')) return 'gemini';
   if (key.startsWith('nvapi-')) return 'nvidia';
@@ -180,7 +199,20 @@ function sanitizeParsedObject(parsed, defaultCategory) {
 export function getAiProviderLabel(apiKey = '') {
   if (!apiKey.trim()) return 'IA del servidor';
   const provider = detectAiProvider(apiKey);
+  if (provider === 'openai') return ENV_AI_HOST || 'IA compatible con OpenAI';
   return provider === 'groq' ? 'Groq LPU' : provider === 'gemini' ? 'Google Gemini' : 'NVIDIA NIM';
+}
+
+// Los modelos que razonan (Qwen, DeepSeek) pueden devolver su borrador entre <think> y </think>.
+function stripReasoning(text) {
+  return text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
+}
+
+// Si el proveedor limita el uso e indica cuánto esperar, se dice en español; el resto se muestra tal cual.
+function describeApiError(providerName, status, detail) {
+  const wait = /try again in ((?:\d+(?:\.\d+)?[hms])+)/i.exec(String(detail))?.[1];
+  if (status === 429 && wait) return `${providerName} llegó a su límite de uso por ahora. Vuelve a intentarlo en ${wait}.`;
+  return `Error en ${providerName} API (${status}): ${detail}`;
 }
 
 async function readErrorDetail(response) {
@@ -233,32 +265,45 @@ async function requestCompletion({ systemPrompt, userPrompt, apiKey, maxTokens =
 
   const provider = detectAiProvider(activeKey);
 
-  if (provider === 'groq') {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  if (provider === 'groq' || provider === 'openai') {
+    const isGroq = provider === 'groq';
+    const providerName = isGroq ? 'Groq' : ENV_AI_HOST || 'la IA configurada';
+    const send = (outputTokens) => fetch(`${isGroq ? GROQ_BASE_URL : ENV_AI_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${activeKey}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: GROQ_MODEL,
+        model: isGroq ? GROQ_MODEL : ENV_AI_MODEL,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
         temperature,
-        max_tokens: maxTokens,
+        max_tokens: outputTokens,
         ...(json ? { response_format: { type: 'json_object' } } : {})
       })
     }).catch((err) => {
-      throw new Error(`Fallo de conexión con Groq: ${err.message}`);
+      throw new Error(`Fallo de conexión con ${providerName}: ${err.message}`);
     });
 
+    let response = await send(maxTokens);
     if (!response.ok) {
-      throw new Error(`Error en Groq API (${response.status}): ${await readErrorDetail(response)}`);
+      const detail = await readErrorDetail(response);
+      // Groq rechaza de entrada una petición si estima que su respuesta supera el límite de tokens de salida
+      // por minuto del modelo (en el plan gratuito, 1,000 para qwen/qwen3.8-27b). Se reintenta una vez con ese tope.
+      const outputLimit = Number(/request too large[\s\S]*?output tokens[\s\S]*?limit (\d+)/i.exec(detail)?.[1]);
+      if (response.status !== 429 || !(outputLimit > 0 && outputLimit < maxTokens)) {
+        throw new Error(describeApiError(providerName, response.status, detail));
+      }
+      response = await send(outputLimit);
+      if (!response.ok) {
+        throw new Error(describeApiError(providerName, response.status, await readErrorDetail(response)));
+      }
     }
     const data = await response.json();
-    return data.choices?.[0]?.message?.content || '';
+    return stripReasoning(data.choices?.[0]?.message?.content || '');
   }
 
   if (provider === 'gemini') {

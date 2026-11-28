@@ -38,34 +38,34 @@ export function calculateScore(questions, userAnswers) {
   const percentage = totalQuestions > 0 ? (correctCount / totalQuestions) * 100 : 0;
   const isPassed = vigesimalGrade >= 11.0;
 
-  // Nivel de retroalimentación pedagógica
+  // Lectura de la nota (sin cifras inventadas: solo rangos de la escala vigesimal)
   let feedback = {
-    title: 'Resultado por Mejorar',
-    badge: 'Requiere Refuerzo',
-    color: '#ef4444',
-    message: 'Te recomendamos repasar las áreas de mayor debilidad con el Modo Tutor y el Banco de Errores.'
+    title: 'Por debajo de 11',
+    badge: 'Por reforzar',
+    color: 'var(--danger)',
+    message: 'Repasa las áreas con menos aciertos en el modo tutor y en tu banco de errores, y vuelve a intentarlo.'
   };
 
   if (vigesimalGrade >= 17.0) {
     feedback = {
-      title: '¡Puntaje Sobresaliente!',
-      badge: 'Nivel Alto Rendimiento (Top 5%)',
-      color: '#10b981',
-      message: '¡Excelente dominio de las normas técnicas y clínica médica! Estás en posición privilegiada para adjudicación de plaza.'
+      title: 'Nota muy alta',
+      badge: '17 o más',
+      color: 'var(--success)',
+      message: 'Dominas la clínica y las normas técnicas de este examen. Revisa tus errores para cerrar los últimos vacíos.'
     };
   } else if (vigesimalGrade >= 14.0) {
     feedback = {
-      title: '¡Buen Rendimiento!',
-      badge: 'Nivel Competente (Aprobado)',
-      color: '#0ea5e9',
-      message: 'Tienes una base sólida. Afina los detalles en las áreas con menor porcentaje de aciertos.'
+      title: 'Buena nota',
+      badge: 'Entre 14 y 16.99',
+      color: 'var(--success)',
+      message: 'Tienes una base sólida. Refuerza las áreas con menos aciertos que ves abajo.'
     };
   } else if (vigesimalGrade >= 11.0) {
     feedback = {
-      title: 'Aprobado Básico',
-      badge: 'Puntaje Aprobatorio',
-      color: '#f59e0b',
-      message: 'Has alcanzado la nota aprobatoria mínima, pero necesitas mayor margen de seguridad para asegurar tu plaza ideal.'
+      title: 'Aprobado',
+      badge: 'Sobre la nota de referencia',
+      color: 'var(--warning)',
+      message: 'Pasaste la nota de referencia de 11. Gana margen repasando las áreas con menos aciertos.'
     };
   }
 

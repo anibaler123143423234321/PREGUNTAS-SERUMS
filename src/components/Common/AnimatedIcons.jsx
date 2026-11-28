@@ -60,16 +60,16 @@ export function NeuralAiLoader({ size = 28, color = 'var(--primary)' }) {
       </circle>
 
       {/* Nodos Periféricos */}
-      <circle cx="4" cy="6" r="2.5" fill="#38bdf8">
+      <circle cx="4" cy="6" r="2.5" fill="var(--primary)">
         <animate attributeName="opacity" values="0.3;1;0.3" dur="1.5s" repeatCount="indefinite" />
       </circle>
       <circle cx="20" cy="6" r="2.5" fill="#818cf8">
         <animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite" />
       </circle>
-      <circle cx="4" cy="18" r="2.5" fill="#a78bfa">
+      <circle cx="4" cy="18" r="2.5" fill="var(--primary)">
         <animate attributeName="opacity" values="0.4;1;0.4" dur="1.8s" repeatCount="indefinite" />
       </circle>
-      <circle cx="20" cy="18" r="2.5" fill="#34d399">
+      <circle cx="20" cy="18" r="2.5" fill="var(--success)">
         <animate attributeName="opacity" values="0.8;0.2;0.8" dur="1.8s" repeatCount="indefinite" />
       </circle>
     </svg>
@@ -112,7 +112,7 @@ export function PulseRadarLoader({ size = 26, color = 'var(--primary)' }) {
 /**
  * 4. Cloud Data Waves SVG (Para Sincronización Supabase Cloud)
  */
-export function CloudSyncAnimated({ size = 24, color = '#10b981' }) {
+export function CloudSyncAnimated({ size = 24, color = 'var(--success)' }) {
   return (
     <svg
       width={size}
@@ -145,7 +145,7 @@ export function CloudSyncAnimated({ size = 24, color = '#10b981' }) {
 /**
  * 5. Animated Success Checkmark SVG
  */
-export function SuccessCheckAnimated({ size = 20, color = '#10b981' }) {
+export function SuccessCheckAnimated({ size = 20, color = 'var(--success)' }) {
   return (
     <svg
       width={size}
@@ -155,7 +155,7 @@ export function SuccessCheckAnimated({ size = 20, color = '#10b981' }) {
       xmlns="http://www.w3.org/2000/svg"
       style={{ display: 'inline-block', verticalAlign: 'middle' }}
     >
-      <circle cx="12" cy="12" r="10" stroke={color} strokeWidth="2" fill="rgba(16, 185, 129, 0.15)" />
+      <circle cx="12" cy="12" r="10" stroke={color} strokeWidth="2" fill="var(--success-bg)" />
       <path
         d="M7 12.5l3.5 3.5 7-7"
         stroke={color}

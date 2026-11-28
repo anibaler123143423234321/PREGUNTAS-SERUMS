@@ -1,47 +1,81 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  Award, 
-  Star, 
-  CheckCircle2, 
-  XCircle, 
-  ExternalLink, 
-  Search,
-  Filter,
-  Sparkles, 
-  BookOpen, 
-  X,
-  Layers,
-  ChevronRight,
-  TrendingUp
-} from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Star, CheckCircle2, AlertCircle, ExternalLink, Search, X, ChevronRight } from 'lucide-react';
 import { ACADEMIES_DATA, SERUMS_STRATEGY_TIPS, OFFICIAL_RESOURCES } from '../../data/academiesData';
 
+const FILTERS = [
+  { id: 'all', label: 'Todas' },
+  { id: 'serums', label: 'Fuertes en SERUMS' },
+  { id: 'residentado', label: 'Residentado' },
+  { id: 'enam', label: 'ENAM' },
+  { id: 'accessible', label: 'Precio accesible' }
+];
+
+const TIER_CLASS = {
+  Accesible: 'is-low',
+  Medio: 'is-mid'
+};
+
+// Primer monto del rango de precios: 'S/. 1,200 - S/. 2,800' -> 1200
+const startPrice = (a) => Number((a.priceRange.match(/\d[\d,]*/) || ['0'])[0].replace(/,/g, ''));
+const fromPrice = (a) => a.priceRange.split(' - ')[0];
+const fmt = (n) => Number(n).toFixed(1);
+
+const TOP_RATED = [...ACADEMIES_DATA].sort((a, b) => b.rating - a.rating)[0];
+const CHEAPEST = [...ACADEMIES_DATA].sort((a, b) => startPrice(a) - startPrice(b))[0];
+const ACCESSIBLE_SERUMS = ACADEMIES_DATA
+  .filter((a) => a.priceTier === 'Accesible')
+  .sort((a, b) => b.serumsFocus - a.serumsFocus)[0];
+
+// Quita la numeración "1. " de los títulos de los consejos
+const cleanTipTitle = (title) => title.replace(/^\d+\.\s*/, '');
+
+function AcademyAvatar({ academy, size = 40 }) {
+  return (
+    <span className="academy-avatar" style={{ width: size, height: size, fontSize: size > 40 ? '1.05rem' : '0.875rem' }} aria-hidden="true">
+      {academy.logoInitials}
+    </span>
+  );
+}
+
+function TierPill({ tier }) {
+  return <span className={`tier-pill ${TIER_CLASS[tier] || 'is-high'}`}>{tier}</span>;
+}
+
+function SerumsMeter({ value }) {
+  return (
+    <span className="serums-meter" aria-label={`Enfoque SERUMS ${fmt(value)} de 10`}>
+      <span className="serums-meter-track" aria-hidden="true">
+        <span className="serums-meter-fill" style={{ width: `${(value / 10) * 100}%` }} />
+      </span>
+      <strong>{fmt(value)}</strong>
+    </span>
+  );
+}
+
 export function AcademiesRanking() {
-  const [filterType, setFilterType] = useState('all'); // 'all', 'serums', 'residentado', 'enam', 'accessible'
+  const [filterType, setFilterType] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedAcademyModal, setSelectedAcademyModal] = useState(null);
+  const [selectedAcademy, setSelectedAcademy] = useState(null);
 
   const filteredAcademies = useMemo(() => {
     let list = [...ACADEMIES_DATA];
 
-    // Filter by category
     if (filterType === 'serums') {
-      list = list.filter(a => a.serumsFocus >= 9.0).sort((a, b) => b.serumsFocus - a.serumsFocus);
+      list = list.filter((a) => a.serumsFocus >= 9.0).sort((a, b) => b.serumsFocus - a.serumsFocus);
     } else if (filterType === 'residentado') {
-      list = list.filter(a => a.residentadoFocus >= 9.0).sort((a, b) => b.residentadoFocus - a.residentadoFocus);
+      list = list.filter((a) => a.residentadoFocus >= 9.0).sort((a, b) => b.residentadoFocus - a.residentadoFocus);
     } else if (filterType === 'enam') {
-      list = list.filter(a => a.enamFocus >= 9.0).sort((a, b) => b.enamFocus - a.enamFocus);
+      list = list.filter((a) => a.enamFocus >= 9.0).sort((a, b) => b.enamFocus - a.enamFocus);
     } else if (filterType === 'accessible') {
-      list = list.filter(a => a.priceTier === 'Accesible' || a.priceTier === 'Medio');
+      list = list.filter((a) => a.priceTier === 'Accesible' || a.priceTier === 'Medio');
     }
 
-    // Filter by search term
     if (searchTerm.trim()) {
       const term = searchTerm.toLowerCase().trim();
-      list = list.filter(a => 
+      list = list.filter((a) =>
         a.name.toLowerCase().includes(term) ||
         a.tagline.toLowerCase().includes(term) ||
-        a.highlights.some(h => h.toLowerCase().includes(term)) ||
+        a.highlights.some((h) => h.toLowerCase().includes(term)) ||
         a.platformType.toLowerCase().includes(term)
       );
     }
@@ -49,466 +83,318 @@ export function AcademiesRanking() {
     return list;
   }, [filterType, searchTerm]);
 
+  useEffect(() => {
+    if (!selectedAcademy) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setSelectedAcademy(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedAcademy]);
+
+  const highlights = [
+    TOP_RATED && { label: 'Puntaje general más alto', academy: TOP_RATED, note: `${fmt(TOP_RATED.rating)} / 10 · ${TOP_RATED.priceRange}` },
+    ACCESSIBLE_SERUMS && { label: 'Accesible y fuerte en SERUMS', academy: ACCESSIBLE_SERUMS, note: `SERUMS ${fmt(ACCESSIBLE_SERUMS.serumsFocus)} · desde ${fromPrice(ACCESSIBLE_SERUMS)}` },
+    CHEAPEST && { label: 'Precio de entrada más bajo', academy: CHEAPEST, note: `Desde ${fromPrice(CHEAPEST)} · SERUMS ${fmt(CHEAPEST.serumsFocus)}` }
+  ].filter(Boolean);
+
+  const openAcademy = (a) => setSelectedAcademy(a);
+  const onRowKey = (e, a) => {
+    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      openAcademy(a);
+    }
+  };
+
   return (
     <div className="academies-dashboard" id="academies-dashboard">
-      
-      {/* 1. FIGMA HERO HEADER */}
-      <div className="academies-hero">
-        <div className="academies-hero-tag">
-          <Award size={14} />
-          <span>GUÍA COMPARATIVA MÉDICA • PERÚ 2026</span>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">Academias</span>
+          <h1 className="page-title">Academias de preparación en Perú</h1>
+          <p className="page-lead">
+            Una comparación orientativa de {ACADEMIES_DATA.length} academias para el SERUMS, el ENAM y el Residentado: enfoque, material y precio aproximado.
+          </p>
         </div>
-        <h1 className="academies-hero-title">
-          Ranking de Academias de Preparación Médica
-        </h1>
-        <p className="academies-hero-subtitle">
-          Evaluación independiente de metodologías, bancos de preguntas comentadas, plataformas digitales y costos para el <strong>Examen Nacional SERUMS (MINSA), Residentado Médico y ENAM</strong>.
-        </p>
+      </header>
 
-        {/* Top 4 KPI Metrics */}
-        <div className="academies-kpi-grid">
-          
-          <div className="academies-kpi-card">
-            <span className="academies-kpi-label">🏆 Top #1 Ecosistema Global</span>
-            <div className="academies-kpi-val">
-              <span className="academies-kpi-name" style={{ color: '#c084fc' }}>VillaMedic</span>
-              <span style={{ fontSize: '0.78rem', color: '#10b981', fontWeight: 800 }}>9.7 / 10</span>
-            </div>
-            <span className="academies-kpi-sub">Fenixtor • App Móvil • Villapepas</span>
+      <p className="academies-note">
+        <AlertCircle size={16} aria-hidden="true" />
+        <span>
+          Los puntajes son referenciales: no son oficiales ni los entregan las academias. Confirma precios, horarios y modalidades en la web de cada una antes de pagar.
+        </span>
+      </p>
+
+      <div className="academy-highlights">
+        {highlights.map((h) => (
+          <button key={h.label} type="button" className="academy-highlight" onClick={() => openAcademy(h.academy)}>
+            <span className="academy-highlight-label">{h.label}</span>
+            <span className="academy-highlight-name">
+              <AcademyAvatar academy={h.academy} size={32} />
+              {h.academy.shortName || h.academy.name}
+            </span>
+            <span className="academy-highlight-note">{h.note}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="tutor-filter-bar">
+        <div className="academies-toolbar">
+          <div className="filter-row" role="radiogroup" aria-label="Filtrar academias">
+            {FILTERS.map((f) => {
+              const isSelected = filterType === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  className={`chip ${isSelected ? 'is-active' : ''}`}
+                  onClick={() => setFilterType(f.id)}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="academies-kpi-card">
-            <span className="academies-kpi-label">🎯 Top SERUMS MINSA</span>
-            <div className="academies-kpi-val">
-              <span className="academies-kpi-name" style={{ color: '#38bdf8' }}>Dr. López & VM</span>
-              <span style={{ fontSize: '0.78rem', color: '#10b981', fontWeight: 800 }}>9.7-9.8 / 10</span>
-            </div>
-            <span className="academies-kpi-sub">Alta afinidad con NTS MINSA</span>
+          <div className="search-input-wrapper academies-search">
+            <label htmlFor="academies-search-input" className="visually-hidden">Buscar academia</label>
+            <Search className="search-icon" size={18} />
+            <input
+              id="academies-search-input"
+              type="search"
+              placeholder="Academia, plataforma o material"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
           </div>
-
-          <div className="academies-kpi-card">
-            <span className="academies-kpi-label">📖 Top Manuales Clínicos</span>
-            <div className="academies-kpi-val">
-              <span className="academies-kpi-name" style={{ color: '#34d399' }}>Qx Medic & AMIR</span>
-              <span style={{ fontSize: '0.78rem', color: '#10b981', fontWeight: 800 }}>9.5 / 10</span>
-            </div>
-            <span className="academies-kpi-sub">Esquemas visuales y síntesis</span>
-          </div>
-
-          <div className="academies-kpi-card">
-            <span className="academies-kpi-label">💵 Mejor Costo / Beneficio</span>
-            <div className="academies-kpi-val">
-              <span className="academies-kpi-name" style={{ color: '#fbbf24' }}>Dr. López / MyC</span>
-              <span style={{ fontSize: '0.78rem', color: '#38bdf8', fontWeight: 800 }}>Desde S/. 500</span>
-            </div>
-            <span className="academies-kpi-sub">Resolución directa de exámenes</span>
-          </div>
-
         </div>
       </div>
 
-      {/* 2. TOOLBAR (FILTERS & LIVE SEARCH) */}
-      <div className="academies-toolbar">
-        
-        {/* Category Filters */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.3rem', marginRight: '0.35rem' }}>
-            <Filter size={13} /> Filtrar:
-          </span>
-          {[
-            { id: 'all', label: 'Todas (8)' },
-            { id: 'serums', label: '🎯 Especial SERUMS MINSA' },
-            { id: 'residentado', label: '🏥 Residentado Médico' },
-            { id: 'enam', label: '📋 ENAM' },
-            { id: 'accessible', label: '💵 Más Accesibles' }
-          ].map(f => {
-            const isSelected = filterType === f.id;
-            return (
-              <button
-                key={f.id}
-                onClick={() => setFilterType(f.id)}
-                style={{
-                  padding: '0.32rem 0.75rem',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: '0.76rem',
-                  fontWeight: isSelected ? 700 : 500,
-                  background: isSelected ? 'var(--primary-gradient)' : 'var(--bg-surface)',
-                  color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                  border: isSelected ? '1px solid transparent' : '1px solid var(--border-subtle)',
-                  cursor: 'pointer',
-                  transition: 'var(--transition)'
-                }}
-              >
-                {f.label}
-              </button>
-            );
-          })}
+      {filteredAcademies.length === 0 ? (
+        <div className="empty-state">
+          <span className="empty-state-icon"><Search size={24} /></span>
+          <p className="empty-state-title">Ninguna academia coincide.</p>
+          <p className="empty-state-body">Prueba con otro nombre o vuelve a ver todas.</p>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => { setSearchTerm(''); setFilterType('all'); }}
+          >
+            Ver todas
+          </button>
         </div>
-
-        {/* Live Search Box */}
-        <div style={{ position: 'relative', minWidth: '220px', flex: '1 1 auto', maxWidth: '320px' }}>
-          <Search size={14} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            placeholder="Buscar por academia, docente..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '0.42rem 0.75rem 0.42rem 2.2rem',
-              fontSize: '0.8rem',
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-medium)',
-              borderRadius: 'var(--radius-full)',
-              color: 'var(--text-main)',
-              outline: 'none'
-            }}
-          />
-          {searchTerm && (
-            <button
-              onClick={() => setSearchTerm('')}
-              style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', background: 'transparent', border: 'none', cursor: 'pointer' }}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
-
-      </div>
-
-      {/* 3. MASTER COMPARISON TABLE */}
-      <div className="academies-table-card">
-        <div style={{ overflowX: 'auto' }}>
-          <table className="master-academies-table">
-            <thead>
-              <tr>
-                <th style={{ width: '55px', textAlign: 'center' }}>#</th>
-                <th style={{ minWidth: '240px' }}>Academia & Enfoque</th>
-                <th style={{ minWidth: '150px' }}>Rating & SERUMS</th>
-                <th style={{ minWidth: '200px' }}>Plataforma & Material</th>
-                <th style={{ minWidth: '170px' }}>Diferencial Único</th>
-                <th style={{ minWidth: '130px' }}>Inversión</th>
-                <th style={{ width: '110px', textAlign: 'center' }}>Detalle</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredAcademies.map((a, idx) => {
-                const rankClass = a.rank === 1 ? 'rank-1' : (a.rank === 2 ? 'rank-2' : (a.rank === 3 ? 'rank-3' : 'rank-other'));
-                return (
+      ) : (
+        <>
+          <div className="academies-table-card">
+            <table className="master-academies-table">
+              <thead>
+                <tr>
+                  <th scope="col" style={{ width: '56px', textAlign: 'center' }}>#</th>
+                  <th scope="col">Academia</th>
+                  <th scope="col">Puntaje</th>
+                  <th scope="col">Plataforma y material</th>
+                  <th scope="col">Precio aproximado</th>
+                  <th scope="col"><span className="visually-hidden">Ficha</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAcademies.map((a) => (
                   <tr
                     key={a.id}
-                    onClick={() => setSelectedAcademyModal(a)}
-                    style={{ cursor: 'pointer' }}
+                    tabIndex={0}
+                    onClick={() => openAcademy(a)}
+                    onKeyDown={(e) => onRowKey(e, a)}
+                    aria-label={`Ver la ficha de ${a.name}`}
                   >
-                    
-                    {/* Rank */}
                     <td style={{ textAlign: 'center' }}>
-                      <span className={`rank-badge-pill ${rankClass}`}>
-                        {a.rank}
-                      </span>
+                      <span className="rank-number">{a.rank}</span>
                     </td>
-
-                    {/* Name & Info */}
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                        <div style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: 'var(--radius-sm)',
-                          background: a.accentGradient,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#ffffff',
-                          fontWeight: 800,
-                          fontSize: '0.85rem',
-                          flexShrink: 0
-                        }}>
-                          {a.logoInitials}
-                        </div>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                            <strong style={{ fontSize: '0.9rem', color: 'var(--text-main)' }}>{a.name}</strong>
-                            <span style={{ fontSize: '0.65rem', padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'var(--bg-surface)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
-                              {a.badge}
-                            </span>
-                          </div>
-                          <span style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '0.15rem', maxWidth: '280px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {a.tagline}
-                          </span>
+                      <div className="academy-cell">
+                        <AcademyAvatar academy={a} />
+                        <div style={{ minWidth: 0 }}>
+                          <strong className="academy-name">{a.name}</strong>
+                          <span className="academy-tagline">{a.tagline}</span>
                         </div>
                       </div>
                     </td>
-
-                    {/* Rating & SERUMS Meter */}
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', marginBottom: '0.25rem' }}>
-                        <Star size={13} fill="#f59e0b" color="#f59e0b" />
-                        <strong style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>{a.rating}</strong>
-                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>/ 10</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>SERUMS:</span>
-                        <div style={{ width: '65px', height: '5px', background: 'var(--bg-surface)', borderRadius: 'var(--radius-full)', overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
-                          <div style={{ width: `${(a.serumsFocus / 10) * 100}%`, height: '100%', background: a.serumsFocus >= 9.5 ? '#10b981' : '#0ea5e9' }} />
-                        </div>
-                        <strong style={{ fontSize: '0.7rem', color: a.serumsFocus >= 9.5 ? '#10b981' : 'var(--text-secondary)' }}>
-                          {a.serumsFocus}
-                        </strong>
-                      </div>
-                    </td>
-
-                    {/* Platform */}
-                    <td>
-                      <span style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-main)', fontWeight: 600 }}>
-                        {a.platformType}
+                      <span className="academy-rating">
+                        <Star size={14} fill="var(--warning)" color="var(--warning)" aria-hidden="true" />
+                        <strong>{fmt(a.rating)}</strong>
+                        <span>/ 10</span>
                       </span>
-                      <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
-                        {a.materials}
+                      <span className="academy-meter-row">
+                        SERUMS <SerumsMeter value={a.serumsFocus} />
                       </span>
                     </td>
-
-                    {/* Differential Highlights */}
                     <td>
-                      <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                        {a.highlights.slice(0, 2).map((h, hIdx) => (
-                          <span key={hIdx} className="tag-highlight">
-                            #{h}
-                          </span>
-                        ))}
-                      </div>
+                      <span className="academy-platform">{a.platformType}</span>
+                      <span className="academy-materials">{a.materials}</span>
                     </td>
-
-                    {/* Price Range */}
                     <td>
-                      <strong style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-main)' }}>{a.priceRange}</strong>
-                      <span style={{
-                        display: 'inline-block',
-                        fontSize: '0.65rem',
-                        fontWeight: 700,
-                        padding: '0.08rem 0.4rem',
-                        borderRadius: 'var(--radius-xs)',
-                        marginTop: '0.15rem',
-                        background: a.priceTier === 'Accesible' ? 'rgba(16, 185, 129, 0.12)' : (a.priceTier === 'Medio' ? 'rgba(14, 165, 233, 0.12)' : 'rgba(236, 72, 153, 0.12)'),
-                        color: a.priceTier === 'Accesible' ? '#10b981' : (a.priceTier === 'Medio' ? '#0ea5e9' : '#ec4899'),
-                        border: `1px solid ${a.priceTier === 'Accesible' ? 'rgba(16, 185, 129, 0.3)' : (a.priceTier === 'Medio' ? 'rgba(14, 165, 233, 0.3)' : 'rgba(236, 72, 153, 0.3)')}`
-                      }}>
-                        {a.priceTier}
+                      <span className="academy-price">{a.priceRange}</span>
+                      <TierPill tier={a.priceTier} />
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <span className="academy-open" aria-hidden="true">
+                        Ficha <ChevronRight size={16} />
                       </span>
                     </td>
-
-                    {/* View Button */}
-                    <td style={{ textAlign: 'center' }}>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedAcademyModal(a);
-                        }}
-                        className="action-btn-sm"
-                        style={{
-                          padding: '0.3rem 0.65rem',
-                          fontSize: '0.74rem',
-                          background: 'var(--bg-surface)',
-                          border: '1px solid var(--border-medium)',
-                          color: 'var(--primary)',
-                          borderRadius: 'var(--radius-sm)',
-                          cursor: 'pointer',
-                          fontWeight: 600
-                        }}
-                      >
-                        Ver Ficha
-                      </button>
-                    </td>
-
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-      {/* 4. DETAIL MODAL (FIGMA DRAWER / DIALOG) */}
-      {selectedAcademyModal && (
-        <div className="modal-backdrop" onClick={() => setSelectedAcademyModal(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.78)', backdropFilter: 'blur(8px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
-          <div
-            className="modal-content"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              maxWidth: '680px',
-              width: '100%',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-medium)',
-              borderRadius: 'var(--radius-lg)',
-              padding: '1.5rem',
-              boxShadow: '0 25px 60px rgba(0, 0, 0, 0.5)',
-              maxHeight: '90vh',
-              overflowY: 'auto'
-            }}
-          >
-            {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.15rem', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.85rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{ width: '46px', height: '46px', borderRadius: 'var(--radius-md)', background: selectedAcademyModal.accentGradient, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontWeight: 800, fontSize: '1.1rem' }}>
-                  {selectedAcademyModal.logoInitials}
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                    <h2 style={{ fontSize: '1.3rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>{selectedAcademyModal.name}</h2>
-                    <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', borderRadius: 'var(--radius-full)', background: 'var(--primary-light)', color: 'var(--primary)', fontWeight: 700 }}>
-                      Rank #{selectedAcademyModal.rank}
+          <div className="academy-cards">
+            {filteredAcademies.map((a) => (
+              <button key={a.id} type="button" className="academy-card" onClick={() => openAcademy(a)}>
+                <span className="academy-card-head">
+                  <span className="rank-number">{a.rank}</span>
+                  <AcademyAvatar academy={a} />
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <strong className="academy-name">{a.name}</strong>
+                    <span className="academy-rating">
+                      <Star size={13} fill="var(--warning)" color="var(--warning)" aria-hidden="true" />
+                      <strong>{fmt(a.rating)}</strong>
+                      <span>/ 10 · SERUMS {fmt(a.serumsFocus)}</span>
                     </span>
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0.15rem 0 0 0' }}>
-                    {selectedAcademyModal.tagline}
-                  </p>
-                </div>
+                  </span>
+                  <ChevronRight size={18} color="var(--text-muted)" aria-hidden="true" />
+                </span>
+                <span className="academy-card-tagline">{a.tagline}</span>
+                <span className="academy-card-foot">
+                  <span className="academy-price">{a.priceRange}</span>
+                  <TierPill tier={a.priceTier} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <section className="panel-card academies-guide" aria-labelledby="academies-guide-title">
+        <h2 id="academies-guide-title" className="analytics-title">Cómo organizar tu preparación</h2>
+        <ol className="tips-list">
+          {SERUMS_STRATEGY_TIPS.map((tip, idx) => (
+            <li key={tip.title} className="tip-item">
+              <span className="step-dot" aria-hidden="true">{idx + 1}</span>
+              <div>
+                <h3 className="tip-title">{cleanTipTitle(tip.title)}</h3>
+                <p className="tip-desc">{tip.desc}</p>
               </div>
-              <button onClick={() => setSelectedAcademyModal(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
-                <X size={20} />
+            </li>
+          ))}
+        </ol>
+
+        <h3 className="section-label" style={{ marginTop: '1.75rem' }}>Fuentes oficiales y gratuitas</h3>
+        <div className="resource-grid">
+          {OFFICIAL_RESOURCES.map((res) => (
+            <a key={res.url} href={res.url} target="_blank" rel="noopener noreferrer" className="resource-link">
+              <span className="resource-link-name">
+                {res.name}
+                <ExternalLink size={14} aria-hidden="true" />
+              </span>
+              <span className="resource-link-desc">{res.desc}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      {selectedAcademy && (
+        <div className="modal-backdrop" onClick={() => setSelectedAcademy(null)}>
+          <div
+            className="modal-content academy-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="academy-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="academy-modal-head">
+              <AcademyAvatar academy={selectedAcademy} size={48} />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <h2 id="academy-modal-title" className="academy-modal-title">{selectedAcademy.name}</h2>
+                <p className="academy-modal-tagline">{selectedAcademy.tagline}</p>
+              </div>
+              <button
+                type="button"
+                className="tool-icon-btn"
+                onClick={() => setSelectedAcademy(null)}
+                aria-label="Cerrar"
+                title="Cerrar (Esc)"
+              >
+                <X size={18} />
               </button>
             </div>
 
-            {/* Scores Bar */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', marginBottom: '1.15rem', textAlign: 'center' }}>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.6rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-                <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)' }}>Especial SERUMS:</span>
-                <strong style={{ fontSize: '1rem', color: '#10b981' }}>{selectedAcademyModal.serumsFocus} / 10</strong>
+            <div className="academy-scores">
+              <div className="stat-box">
+                <div className="stat-box-lbl" style={{ marginTop: 0 }}>SERUMS</div>
+                <div className="stat-box-val" style={{ fontSize: '1.5rem' }}>{fmt(selectedAcademy.serumsFocus)}</div>
               </div>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.6rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-                <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)' }}>Residentado:</span>
-                <strong style={{ fontSize: '1rem', color: 'var(--text-main)' }}>{selectedAcademyModal.residentadoFocus} / 10</strong>
+              <div className="stat-box">
+                <div className="stat-box-lbl" style={{ marginTop: 0 }}>Residentado</div>
+                <div className="stat-box-val" style={{ fontSize: '1.5rem' }}>{fmt(selectedAcademy.residentadoFocus)}</div>
               </div>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.6rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-                <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)' }}>ENAM:</span>
-                <strong style={{ fontSize: '1rem', color: 'var(--text-main)' }}>{selectedAcademyModal.enamFocus} / 10</strong>
+              <div className="stat-box">
+                <div className="stat-box-lbl" style={{ marginTop: 0 }}>ENAM</div>
+                <div className="stat-box-val" style={{ fontSize: '1.5rem' }}>{fmt(selectedAcademy.enamFocus)}</div>
               </div>
             </div>
 
-            {/* Key Features */}
-            <div style={{ marginBottom: '1.15rem' }}>
-              <h4 style={{ fontSize: '0.84rem', fontWeight: 700, marginBottom: '0.45rem', color: 'var(--text-secondary)' }}>
-                Metodología & Plataforma:
-              </h4>
-              <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.8rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
-                {selectedAcademyModal.keyFeatures.map((kf, i) => (
-                  <li key={i} style={{ marginBottom: '0.25rem' }}>{kf}</li>
-                ))}
-              </ul>
-            </div>
+            {selectedAcademy.bestFor && (
+              <p className="academy-bestfor">
+                <strong>Ideal para:</strong> {selectedAcademy.bestFor}
+              </p>
+            )}
 
-            {/* Pros & Cons */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1.25rem' }}>
-              <div style={{ background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: 'var(--radius-md)', padding: '0.75rem' }}>
-                <strong style={{ fontSize: '0.78rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: '0.3rem', marginBottom: '0.35rem' }}>
-                  <CheckCircle2 size={14} /> Puntos Fuertes (Pros):
-                </strong>
-                <ul style={{ margin: 0, paddingLeft: '0.9rem', fontSize: '0.74rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                  {selectedAcademyModal.pros.map((p, i) => (
-                    <li key={i} style={{ marginBottom: '0.2rem' }}>{p}</li>
-                  ))}
+            <h3 className="section-label">Metodología y plataforma</h3>
+            <ul className="academy-list">
+              {selectedAcademy.keyFeatures.map((kf) => (
+                <li key={kf}>{kf}</li>
+              ))}
+            </ul>
+
+            <div className="academy-proscons">
+              <div className="academy-pros">
+                <h3 className="feedback-title" style={{ color: 'var(--success)' }}>
+                  <CheckCircle2 size={15} />
+                  <span>A favor</span>
+                </h3>
+                <ul className="academy-list">
+                  {selectedAcademy.pros.map((p) => <li key={p}>{p}</li>)}
                 </ul>
               </div>
-
-              <div style={{ background: 'rgba(245, 158, 11, 0.06)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: 'var(--radius-md)', padding: '0.75rem' }}>
-                <strong style={{ fontSize: '0.78rem', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '0.3rem', marginBottom: '0.35rem' }}>
-                  <XCircle size={14} /> A Considerar:
-                </strong>
-                <ul style={{ margin: 0, paddingLeft: '0.9rem', fontSize: '0.74rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                  {selectedAcademyModal.cons.map((c, i) => (
-                    <li key={i} style={{ marginBottom: '0.2rem' }}>{c}</li>
-                  ))}
+              <div className="academy-cons">
+                <h3 className="feedback-title" style={{ color: 'var(--warning)' }}>
+                  <AlertCircle size={15} />
+                  <span>A considerar</span>
+                </h3>
+                <ul className="academy-list">
+                  {selectedAcademy.cons.map((c) => <li key={c}>{c}</li>)}
                 </ul>
               </div>
             </div>
 
-            {/* Modal Footer */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.85rem' }}>
+            <div className="academy-modal-foot">
               <div>
-                <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)' }}>Rango de Precio Estimado:</span>
-                <strong style={{ fontSize: '0.88rem', color: 'var(--text-main)' }}>{selectedAcademyModal.priceRange}</strong>
+                <span className="academy-foot-label">Precio aproximado</span>
+                <span className="academy-price">{selectedAcademy.priceRange}</span>
               </div>
               <a
-                href={selectedAcademyModal.officialUrl}
+                href={selectedAcademy.officialUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-primary"
-                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.45rem 1rem', fontSize: '0.82rem', fontWeight: 700 }}
               >
-                <span>Visitar Web Oficial</span>
-                <ExternalLink size={14} />
+                <span>Ir a su web</span>
+                <ExternalLink size={15} />
               </a>
             </div>
-
           </div>
         </div>
       )}
-
-      {/* 5. STRATEGY GUIDE & OFFICIAL MINSA RESOURCES */}
-      <div style={{
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 'var(--radius-lg)',
-        padding: '1.35rem',
-        marginBottom: '1.75rem'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
-          <Sparkles size={20} color="#f59e0b" />
-          <h2 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
-            Estrategia de Preparación para el SERUMS 2026-II
-          </h2>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.85rem', marginBottom: '1.25rem' }}>
-          {SERUMS_STRATEGY_TIPS.map((tip, tIdx) => (
-            <div key={tIdx} style={{ background: 'var(--bg-surface)', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
-              <h4 style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--primary)', marginBottom: '0.35rem' }}>
-                {tip.title}
-              </h4>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
-                {tip.desc}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {/* Official Free MINSA Resources */}
-        <div style={{ paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
-          <h4 style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '0.65rem', display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--text-main)' }}>
-            <BookOpen size={15} color="var(--primary)" />
-            <span>Recursos Oficiales y Gratuitos del MINSA para Descargar:</span>
-          </h4>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '0.65rem' }}>
-            {OFFICIAL_RESOURCES.map((res, rIdx) => (
-              <a
-                key={rIdx}
-                href={res.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'block',
-                  textDecoration: 'none',
-                  background: 'var(--bg-surface)',
-                  padding: '0.75rem 0.85rem',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border-subtle)',
-                  transition: 'var(--transition)'
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.2rem' }}>
-                  <strong style={{ fontSize: '0.82rem', color: 'var(--primary)' }}>{res.name}</strong>
-                  <ExternalLink size={13} color="var(--text-muted)" />
-                </div>
-                <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
-                  {res.desc}
-                </p>
-              </a>
-            ))}
-          </div>
-        </div>
-
-      </div>
-
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Stethoscope, Moon, Sun, Printer, Menu, X, ChevronDown, BookOpen } from 'lucide-react';
+import { Stethoscope, Moon, Sun, Printer, Menu, X, BookOpen } from 'lucide-react';
 import { AuthButton } from './Auth/AuthButton';
 
 export function Header({
@@ -12,102 +12,74 @@ export function Header({
   isMobileMenuOpen,
   onToggleMobileMenu,
   career,
-  onOpenCareerSelector,
   canExport = true
 }) {
   return (
     <header className="main-header" id="serums-main-header">
       <div className="header-inner">
-        {/* Brand */}
         <div className="brand-section">
           <div className="brand-logo" aria-hidden="true">
-            <Stethoscope size={22} strokeWidth={2.5} />
+            <Stethoscope size={20} strokeWidth={2.25} />
           </div>
           <div className="brand-info">
             <div className="brand-title-row">
               <span className="brand-name">CODESOFT</span>
-              <span className="brand-badge">SERUMS 2027</span>
+              <span className="brand-badge">SERUMS</span>
             </div>
-            <p className="brand-subtitle">
-              Preparación SERUMS • basada en exámenes oficiales del MINSA
-            </p>
+            <p className="brand-subtitle">Medicina Humana · exámenes 2024-II a 2026-II</p>
           </div>
         </div>
 
-        {/* Controls */}
         <div className="header-controls">
-          {/* Carrera SERUMS activa (visible también en móvil) */}
-          {career && (
-            <button
-              id="btn-change-career"
-              type="button"
-              className="career-chip"
-              onClick={onOpenCareerSelector}
-              title="Cambiar de carrera"
-            >
-              <span aria-hidden="true">{career.emoji}</span>
-              <span className="career-chip-label">{career.shortName}</span>
-              <ChevronDown size={13} />
-            </button>
-          )}
-
-          {/* Desktop Utilities */}
           <div className="desktop-controls-group">
-            <AuthButton onOpenAuthModal={onOpenAuthModal} career={career} onOpenCareerSelector={onOpenCareerSelector} />
-
             <button
               id="btn-open-docs"
-              className="icon-circle-btn"
+              type="button"
+              className={`header-btn ${isDocsActive ? 'is-active' : ''}`}
               onClick={onOpenDocs}
-              title={isDocsActive ? "Cerrar Documentación y volver al módulo" : "Centro de Documentación Técnica & Guías"}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                width: 'auto',
-                padding: '0 0.75rem',
-                borderRadius: 'var(--radius-full)',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                background: isDocsActive ? 'var(--primary)' : 'var(--bg-surface)',
-                color: isDocsActive ? '#fff' : 'var(--text-main)',
-                border: isDocsActive ? '1px solid var(--primary)' : '1px solid var(--border-medium)',
-                transition: 'all 0.2s ease'
-              }}
+              aria-pressed={isDocsActive}
+              title={isDocsActive ? 'Cerrar la guía y volver' : 'Guía de uso y normas técnicas'}
             >
-              <BookOpen size={15} color={isDocsActive ? '#fff' : 'var(--primary)'} />
-              <span className="hide-on-mobile">{isDocsActive ? 'Cerrar Doc' : 'Doc'}</span>
+              <BookOpen size={16} />
+              <span>{isDocsActive ? 'Cerrar guía' : 'Guía'}</span>
             </button>
 
             {canExport && (
               <button
                 id="btn-open-export"
+                type="button"
                 className="icon-circle-btn"
                 onClick={onOpenExport}
-                title="Imprimir / Exportar Examen"
+                title="Imprimir o exportar un examen"
+                aria-label="Imprimir o exportar un examen"
               >
-                <Printer size={16} />
+                <Printer size={17} />
               </button>
             )}
           </div>
 
-          {/* Theme Toggle Button */}
           <button
             id="btn-theme-toggle"
+            type="button"
             className="theme-toggle-circle-btn"
             onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Cambiar a modo Claro' : 'Cambiar a modo Oscuro'}
-            aria-label="Cambiar tema"
+            title={theme === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'}
+            aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'}
           >
-            {theme === 'dark' ? <Sun size={17} className="sun-icon" /> : <Moon size={17} className="moon-icon" />}
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
 
-          {/* Mobile Menu Toggle */}
+          <div className="desktop-controls-group">
+            <AuthButton onOpenAuthModal={onOpenAuthModal} career={career} />
+          </div>
+
           <button
             id="btn-mobile-menu"
+            type="button"
             className="mobile-menu-btn"
             onClick={onToggleMobileMenu}
-            aria-label="Abrir menú"
+            aria-label={isMobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={isMobileMenuOpen}
           >
             {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>

@@ -1,9 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Filter, Sparkles, CheckCircle2, Bookmark, Eye, X, Cloud, RefreshCw } from 'lucide-react';
+import { Search, Sparkles, CheckCircle2, Bookmark, Eye, X, BookOpen, Target, SearchX } from 'lucide-react';
 import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
 import { fetchCloudAiQuestions, isSupabaseConfigured } from '../../services/supabaseClient';
 import { sanitizeMedicalSearch } from '../../utils/securitySanitizer';
 import { PulseRadarLoader } from '../Common/AnimatedIcons';
+
+const PAGE_SIZE = 40;
+const TRIVIAL_EXPLANATION = /^La respuesta correcta es la opción [A-D]\b/;
+
+const isOfficial = (q) => !q.whyThisQuestion && !String(q.id).startsWith('ai-gen') && !!q.year;
+const sourceLabel = (q) => (isOfficial(q) ? `SERUMS ${q.year} · pregunta ${q.number}` : 'Banco IA');
 
 export function QuestionFinder({
   allQuestions,
@@ -18,6 +24,7 @@ export function QuestionFinder({
   const [activeQuestionModal, setActiveQuestionModal] = useState(null);
   const [cloudQuestions, setCloudQuestions] = useState([]);
   const [isLoadingCloud, setIsLoadingCloud] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   // Cargar preguntas de Supabase Cloud cuando se selecciona el filtro
   useEffect(() => {
@@ -56,81 +63,93 @@ export function QuestionFinder({
     });
   }, [activeQuestionSource, searchTerm, selectedYear, selectedCategory]);
 
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [searchTerm, selectedYear, selectedCategory]);
+
+  useEffect(() => {
+    if (!activeQuestionModal) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setActiveQuestionModal(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeQuestionModal]);
+
+  const isCloud = selectedYear === 'cloud_ia';
+  const cloudUnavailable = isCloud && !isSupabaseConfigured();
+  const hasActiveFilters = Boolean(searchTerm) || selectedYear !== 'all' || selectedCategory !== 'all';
+  const remaining = Math.max(0, filteredList.length - visibleCount);
+  const clearFilters = () => {
+    setSearchTerm('');
+    setSelectedYear('all');
+    setSelectedCategory('all');
+  };
+
   return (
     <div className="question-finder-view" id="question-finder-view">
-      {/* Search and Filters Bar (Ultra-Compact) */}
-      <div style={{ background: 'var(--bg-card)', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', marginBottom: '1rem' }}>
-        <div className="search-bar-container" style={{ marginBottom: '0.65rem' }}>
-          <div className="search-input-wrapper" style={{ minWidth: '100%' }}>
-            <Search className="search-icon" size={16} />
-            <input
-              id="search-questions-input"
-              type="text"
-              placeholder="Buscar término clínico, norma técnica, fármaco (ej. dengue, anemia 2024, Zuspan, GeneXpert)..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(sanitizeMedicalSearch(e.target.value))}
-              style={{ padding: '0.55rem 0.85rem 0.55rem 2.2rem', fontSize: '0.86rem' }}
-            />
-            {searchTerm && (
-              <button
-                onClick={() => setSearchTerm('')}
-                style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">Buscador</span>
+          <h1 className="page-title">Busca en las 500 preguntas oficiales</h1>
+        </div>
+      </header>
+
+      <div className="tutor-filter-bar">
+        <div className="search-input-wrapper" style={{ minWidth: '100%' }}>
+          <label htmlFor="search-questions-input" className="visually-hidden">Buscar preguntas</label>
+          <Search className="search-icon" size={18} />
+          <input
+            id="search-questions-input"
+            type="search"
+            placeholder="Dengue, anemia, Zuspan, GeneXpert, categorización…"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(sanitizeMedicalSearch(e.target.value))}
+            style={{ paddingRight: '3rem' }}
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              className="field-toggle"
+              onClick={() => setSearchTerm('')}
+              aria-label="Borrar la búsqueda"
+              style={{ position: 'absolute', right: '0.25rem', top: '50%', transform: 'translateY(-50%)', width: '44px', height: '44px', display: 'grid', placeItems: 'center', color: 'var(--text-muted)' }}
+            >
+              <X size={17} />
+            </button>
+          )}
         </div>
 
-        {/* Process Filter Pills */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', overflowX: 'auto', scrollbarWidth: 'none', marginBottom: '0.5rem', paddingBottom: '0.15rem' }}>
-          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, whiteSpace: 'nowrap', marginRight: '0.2rem' }}>Año:</span>
+        <div className="filter-row" role="radiogroup" aria-label="Examen">
+          <span className="filter-row-label">Examen</span>
           {EXAM_YEARS.map((y) => {
             const isSelected = selectedYear === y.id;
             return (
               <button
                 key={y.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`chip ${isSelected ? 'is-active' : ''}`}
                 onClick={() => setSelectedYear(y.id)}
-                style={{
-                  padding: '0.2rem 0.55rem',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: '0.73rem',
-                  fontWeight: isSelected ? 700 : 500,
-                  background: isSelected ? 'var(--primary-gradient)' : 'var(--bg-surface)',
-                  color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                  border: isSelected ? '1px solid transparent' : '1px solid var(--border-subtle)',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  transition: 'var(--transition)'
-                }}
               >
                 {y.short || y.name}
+                {y.latest && <span className="chip-tag">Último</span>}
               </button>
             );
           })}
         </div>
 
-        {/* Category Filter Pills */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', overflowX: 'auto', scrollbarWidth: 'none', marginBottom: '0.65rem', paddingBottom: '0.15rem' }}>
-          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, whiteSpace: 'nowrap', marginRight: '0.2rem' }}>Área:</span>
+        <div className="filter-row" role="radiogroup" aria-label="Área del temario">
+          <span className="filter-row-label">Área</span>
           {Object.values(CATEGORIES).map((cat) => {
             const isSelected = selectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`chip ${isSelected ? 'is-active' : ''}`}
                 onClick={() => setSelectedCategory(cat.id)}
-                style={{
-                  padding: '0.2rem 0.55rem',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: '0.73rem',
-                  fontWeight: isSelected ? 700 : 500,
-                  background: isSelected ? 'var(--primary-gradient)' : 'var(--bg-surface)',
-                  color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                  border: isSelected ? '1px solid transparent' : '1px solid var(--border-subtle)',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  transition: 'var(--transition)'
-                }}
               >
                 {cat.shortName}
               </button>
@@ -138,187 +157,239 @@ export function QuestionFinder({
           })}
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-          <span><strong>{filteredList.length}</strong> preguntas encontradas.</span>
-          {(searchTerm || selectedYear !== 'all' || selectedCategory !== 'all') && (
-            <button
-              style={{ color: 'var(--primary)', fontWeight: 700, cursor: 'pointer', fontSize: '0.75rem' }}
-              onClick={() => {
-                setSearchTerm('');
-                setSelectedYear('all');
-                setSelectedCategory('all');
-              }}
-            >
-              Limpiar filtros
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', fontSize: '0.9375rem', color: 'var(--text-secondary)' }}>
+          <span aria-live="polite"><strong style={{ color: 'var(--text-main)' }}>{filteredList.length}</strong> {filteredList.length === 1 ? 'pregunta' : 'preguntas'}</span>
+          {hasActiveFilters && (
+            <button type="button" className="link-btn" onClick={clearFilters}>
+              Quitar filtros
             </button>
           )}
         </div>
       </div>
 
-      {/* Results List */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {filteredList.map((q) => {
-          const cat = CATEGORIES[q.category] || CATEGORIES.all;
-          const isSaved = !!savedQuestions[q.id];
+      {isCloud && isLoadingCloud ? (
+        <div className="empty-state" role="status">
+          <PulseRadarLoader size={40} color="var(--primary)" />
+          <p className="empty-state-title">Cargando el banco IA…</p>
+        </div>
+      ) : filteredList.length === 0 ? (
+        <div className="empty-state">
+          <span className="empty-state-icon"><SearchX size={26} /></span>
+          <p className="empty-state-title">
+            {cloudUnavailable ? 'El banco IA en la nube no está disponible.' : 'Ninguna pregunta coincide.'}
+          </p>
+          <p className="empty-state-body">
+            {cloudUnavailable
+              ? 'Esta instalación no está conectada a la base de datos. Puedes buscar en los cinco exámenes oficiales.'
+              : 'Prueba con otra palabra o quita los filtros de examen y área.'}
+          </p>
+          {hasActiveFilters && (
+            <button type="button" className="btn-secondary" onClick={clearFilters}>Quitar filtros</button>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="result-list">
+            {filteredList.slice(0, visibleCount).map((q) => {
+              const cat = CATEGORIES[q.category] || CATEGORIES.all;
+              const isSaved = !!savedQuestions[q.id];
 
-          return (
+              return (
+                <div
+                  key={q.id}
+                  className="result-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveQuestionModal(q)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      setActiveQuestionModal(q);
+                    }
+                  }}
+                >
+                  <div className="result-card-main">
+                    <div className="result-card-meta">
+                      <span
+                        className="category-tag"
+                        style={{
+                          backgroundColor: cat.bgColor,
+                          color: cat.color,
+                          border: `1px solid ${cat.borderColor}`
+                        }}
+                      >
+                        {cat.shortName}
+                      </span>
+                      <span>{sourceLabel(q)}</span>
+                    </div>
+                    <p className="result-card-question">{q.question}</p>
+                    <p className="result-card-key">
+                      Clave {q.correctAnswer}: {q.options[q.correctAnswer]}
+                    </p>
+                  </div>
+
+                  <div className="result-card-tools" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className={`tool-icon-btn ${isSaved ? 'saved' : ''}`}
+                      onClick={() => onToggleSave(q)}
+                      aria-pressed={isSaved}
+                      aria-label={isSaved ? 'Quitar de guardadas' : 'Guardar pregunta'}
+                      title={isSaved ? 'Quitar de guardadas' : 'Guardar pregunta'}
+                    >
+                      <Bookmark size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tool-icon-btn hide-on-mobile"
+                      onClick={() => setActiveQuestionModal(q)}
+                      aria-label="Ver la pregunta completa"
+                      title="Ver la pregunta completa"
+                    >
+                      <Eye size={16} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {remaining > 0 && (
+            <div className="result-more">
+              <button type="button" className="btn-secondary" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
+                Mostrar {Math.min(PAGE_SIZE, remaining)} más
+              </button>
+              <span>Quedan {remaining}</span>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeQuestionModal && (() => {
+        const mq = activeQuestionModal;
+        const mcat = CATEGORIES[mq.category] || CATEGORIES.all;
+        const mExplanation = mq.explanation && !TRIVIAL_EXPLANATION.test(mq.explanation.trim()) ? mq.explanation : '';
+        const mPearl = mq.pearl && mq.pearl !== mq.explanation ? mq.pearl : '';
+        const mSaved = !!savedQuestions[mq.id];
+        const hasNotes = mq.whyThisQuestion || mExplanation || mPearl || mq.references;
+
+        return (
+          <div className="modal-backdrop" onClick={() => setActiveQuestionModal(null)}>
             <div
-              key={q.id}
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: '1.25rem 1.5rem',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '1rem',
-                cursor: 'pointer',
-                transition: 'var(--transition)'
-              }}
-              onClick={() => setActiveQuestionModal(q)}
+              className="modal-content finder-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="finder-modal-title"
+              onClick={(e) => e.stopPropagation()}
             >
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
+              <div className="question-header-meta">
+                <div className="question-number-tag">
+                  <span>{isOfficial(mq) ? `Pregunta ${mq.number}` : 'Pregunta del banco IA'}</span>
+                  {isOfficial(mq) && (
+                    <span className="question-source">SERUMS {mq.year}{mq.page ? ` · pág. ${mq.page}` : ''}</span>
+                  )}
+                </div>
+                <div className="question-header-actions">
                   <span
                     className="category-tag"
                     style={{
-                      backgroundColor: cat.bgColor,
-                      color: cat.color,
-                      border: `1px solid ${cat.borderColor}`
+                      backgroundColor: mcat.bgColor,
+                      color: mcat.color,
+                      border: `1px solid ${mcat.borderColor}`
                     }}
                   >
-                    {cat.shortName}
+                    {mcat.shortName}
                   </span>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    {q.year} • Pregunta {q.number}
-                  </span>
-                </div>
-                <p style={{ fontSize: '0.98rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '0.3rem', lineHeight: 1.5 }}>
-                  {q.question}
-                </p>
-                <p style={{ fontSize: '0.85rem', color: 'var(--success)', fontWeight: 500 }}>
-                  Clave {q.correctAnswer}: {q.options[q.correctAnswer]}
-                </p>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }} onClick={(e) => e.stopPropagation()}>
-                <button
-                  className={`tool-icon-btn ${isSaved ? 'saved' : ''}`}
-                  onClick={() => onToggleSave(q)}
-                  title={isSaved ? 'Quitar de guardadas' : 'Guardar en favoritas'}
-                >
-                  <Bookmark size={16} />
-                </button>
-                <button
-                  className="tool-icon-btn"
-                  onClick={() => setActiveQuestionModal(q)}
-                  title="Ver detalle completo"
-                >
-                  <Eye size={16} />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Question Details Modal */}
-      {activeQuestionModal && (
-        <div className="modal-backdrop" onClick={() => setActiveQuestionModal(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '850px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <span
-                  className="category-tag"
-                  style={{
-                    backgroundColor: CATEGORIES[activeQuestionModal.category]?.bgColor || 'var(--bg-surface)',
-                    color: CATEGORIES[activeQuestionModal.category]?.color || 'var(--primary)',
-                    border: `1px solid ${CATEGORIES[activeQuestionModal.category]?.borderColor || 'var(--border-subtle)'}`
-                  }}
-                >
-                  {CATEGORIES[activeQuestionModal.category]?.name || 'General'}
-                </span>
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  {activeQuestionModal.year} • Pregunta {activeQuestionModal.number}
-                </span>
-              </div>
-              <button
-                className="tool-icon-btn"
-                onClick={() => setActiveQuestionModal(null)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '1.5rem', lineHeight: 1.6 }}>
-              {activeQuestionModal.question}
-            </div>
-
-            <div className="options-list" style={{ marginBottom: '1.5rem' }}>
-              {Object.entries(activeQuestionModal.options).map(([letter, text]) => {
-                const isCorrect = letter === activeQuestionModal.correctAnswer;
-                return (
-                  <div
-                    key={letter}
-                    className={`option-item ${isCorrect ? 'correct' : ''}`}
-                    style={{ cursor: 'default' }}
-                  >
-                    <div className="option-letter">{letter}</div>
-                    <div className="option-text">{text}</div>
-                    {isCorrect && (
-                      <CheckCircle2 size={20} color="var(--success)" style={{ marginLeft: 'auto' }} />
-                    )}
+                  <div className="question-tools">
+                    <button
+                      type="button"
+                      className={`tool-icon-btn ${mSaved ? 'saved' : ''}`}
+                      onClick={() => onToggleSave(mq)}
+                      aria-pressed={mSaved}
+                      aria-label={mSaved ? 'Quitar de guardadas' : 'Guardar pregunta'}
+                      title={mSaved ? 'Quitar de guardadas' : 'Guardar pregunta'}
+                    >
+                      <Bookmark size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tool-icon-btn"
+                      onClick={() => setActiveQuestionModal(null)}
+                      aria-label="Cerrar"
+                      title="Cerrar (Esc)"
+                    >
+                      <X size={18} />
+                    </button>
                   </div>
-                );
-              })}
-            </div>
-
-            <div style={{ marginTop: '1.25rem', padding: '1rem 1.15rem', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-              {activeQuestionModal.whyThisQuestion && (
-                <div style={{ marginBottom: '0.85rem', padding: '0.65rem 0.85rem', background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.25)', borderRadius: 'var(--radius-sm)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#a78bfa', fontWeight: 700, fontSize: '0.8rem', marginBottom: '0.25rem' }}>
-                    <Sparkles size={14} />
-                    <span>¿Por qué se formuló este caso? (Relevancia SERUMS):</span>
-                  </div>
-                  <p style={{ fontSize: '0.82rem', color: 'var(--text-main)', margin: 0, lineHeight: 1.45 }}>
-                    {activeQuestionModal.whyThisQuestion}
-                  </p>
                 </div>
-              )}
-
-              <div style={{ marginBottom: '0.85rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 700, fontSize: '0.82rem', marginBottom: '0.3rem' }}>
-                  <CheckCircle2 size={16} />
-                  <span>Fundamento Clínico de la Respuesta:</span>
-                </div>
-                <p style={{ fontSize: '0.84rem', color: 'var(--text-main)', margin: 0, lineHeight: 1.5 }}>
-                  {activeQuestionModal.explanation || activeQuestionModal.pearl}
-                </p>
               </div>
 
-              {activeQuestionModal.pearl && activeQuestionModal.pearl !== activeQuestionModal.explanation && (
-                <div style={{ marginBottom: activeQuestionModal.references ? '0.85rem' : '0', padding: '0.65rem 0.85rem', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: 'var(--radius-sm)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#f59e0b', fontWeight: 700, fontSize: '0.8rem', marginBottom: '0.25rem' }}>
-                    <Sparkles size={14} />
-                    <span>Perla Médica SERUMS:</span>
-                  </div>
-                  <p style={{ fontSize: '0.82rem', color: 'var(--text-main)', margin: 0, lineHeight: 1.45 }}>
-                    {activeQuestionModal.pearl}
-                  </p>
-                </div>
-              )}
+              <h2 id="finder-modal-title" className="question-stem" style={{ fontSize: `calc(${fontSize || 1}rem * 1.07)` }}>
+                {mq.question}
+              </h2>
 
-              {activeQuestionModal.references && (
-                <div style={{ padding: '0.5rem 0.75rem', background: 'rgba(6, 182, 212, 0.08)', border: '1px solid rgba(6, 182, 212, 0.25)', borderRadius: 'var(--radius-sm)', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                  <strong style={{ color: '#06b6d4' }}>Referencia Normativa: </strong>
-                  <span>{activeQuestionModal.references}</span>
-                </div>
+              <div className="options-list" role="list">
+                {Object.entries(mq.options).map(([letter, text]) => {
+                  const isKey = letter === mq.correctAnswer;
+                  return (
+                    <div key={letter} role="listitem" className={`option-item ${isKey ? 'correct' : ''}`} style={{ cursor: 'default' }}>
+                      <span className="option-letter">{letter}</span>
+                      <span className="option-text">{text}</span>
+                      {isKey && (
+                        <span className="option-status">
+                          <CheckCircle2 size={18} />
+                          <span className="hide-on-mobile">Clave</span>
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {hasNotes && (
+                <section className="feedback-panel">
+                  {mq.whyThisQuestion && (
+                    <div className="feedback-block">
+                      <div className="feedback-title">
+                        <Target size={15} />
+                        <span>Por qué importa en el SERUMS</span>
+                      </div>
+                      <p className="feedback-body">{mq.whyThisQuestion}</p>
+                    </div>
+                  )}
+                  {mExplanation && (
+                    <div className="feedback-block">
+                      <div className="feedback-title">
+                        <BookOpen size={15} />
+                        <span>{isOfficial(mq) ? 'Comentario' : 'Justificación clínica y normativa'}</span>
+                      </div>
+                      <div className="feedback-body">{mExplanation}</div>
+                    </div>
+                  )}
+                  {mPearl && (
+                    <div className="feedback-block">
+                      <div className="feedback-title" style={{ color: 'var(--warning)' }}>
+                        <Sparkles size={15} />
+                        <span>Perla para el examen</span>
+                      </div>
+                      <p className="feedback-body">{mPearl}</p>
+                    </div>
+                  )}
+                  {mq.references && (
+                    <div className="feedback-block">
+                      <div className="feedback-title">
+                        <BookOpen size={15} />
+                        <span>Norma de referencia</span>
+                      </div>
+                      <p className="feedback-body" style={{ fontSize: '0.9375rem' }}>{mq.references}</p>
+                    </div>
+                  )}
+                </section>
               )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

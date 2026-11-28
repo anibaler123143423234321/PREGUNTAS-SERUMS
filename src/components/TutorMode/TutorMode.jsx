@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { Sparkles, BookOpen, Layers, RotateCcw, Shuffle, Bookmark, Flag, ChevronDown } from 'lucide-react';
 import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
 import { QuestionCard } from '../ExamSimulator/QuestionCard';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 
 export function TutorMode({
   allQuestions,
@@ -31,7 +31,8 @@ export function TutorMode({
 
   const handleSelectOption = (letter) => {
     const currentQ = filteredQuestions[currentIndex];
-    if (!currentQ) return;
+    // Con la clave a la vista, la primera respuesta queda fija
+    if (!currentQ || userAnswers[currentQ.id] || !currentQ.options[letter]) return;
     setUserAnswers((prev) => ({
       ...prev,
       [currentQ.id]: letter
@@ -68,86 +69,94 @@ export function TutorMode({
     }
   };
 
+  useKeyboardShortcuts({
+    onSelectOption: handleSelectOption,
+    onNext: handleNext,
+    onPrev: handlePrev,
+    onFlag: handleToggleFlag,
+    isEnabled: filteredQuestions.length > 0
+  });
+
   const currentQ = filteredQuestions[currentIndex];
   const isFlagged = currentQ ? !!flaggedQuestions[currentQ.id] : false;
   const isSaved = currentQ ? !!savedQuestions[currentQ.id] : false;
   const selectedOption = currentQ ? userAnswers[currentQ.id] : null;
 
+  const categoryCounts = useMemo(() => {
+    const counts = { all: allQuestions.length };
+    allQuestions.forEach((q) => { counts[q.category] = (counts[q.category] || 0) + 1; });
+    return counts;
+  }, [allQuestions]);
+
+  const answeredHere = filteredQuestions.filter((q) => userAnswers[q.id]).length;
+  const correctHere = filteredQuestions.filter((q) => userAnswers[q.id] && userAnswers[q.id] === q.correctAnswer).length;
+
   return (
     <div className="tutor-mode-view" id="tutor-mode-view">
-      {/* Top Strip with Exam Process & Specialty Pills */}
-      <div style={{ marginBottom: '0.85rem', background: 'var(--bg-card)', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)', display: 'flex', flexDirection: 'column', gap: '0.5rem', boxShadow: 'var(--shadow-sm)' }}>
-        
-        {/* Row 1: Exam Process Selector */}
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">Modo tutor</span>
+          <h1 className="page-title">Pregunta a pregunta, con la clave al instante</h1>
+        </div>
+        {answeredHere > 0 && (
+          <p style={{ fontSize: '0.9375rem', color: 'var(--text-muted)' }}>
+            <strong style={{ color: 'var(--text-main)' }}>{correctHere} de {answeredHere}</strong> correctas en esta sesión
+          </p>
+        )}
+      </header>
+
+      <div className="tutor-filter-bar">
         {onSelectYear && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', paddingBottom: '0.45rem', borderBottom: '1px solid var(--border-subtle)' }}>
-            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.3rem', marginRight: '0.2rem' }}>
-              <Layers size={13} />
-              <span>Examen:</span>
-            </span>
-            {EXAM_YEARS.map((y) => {
+          <div className="filter-row" role="radiogroup" aria-label="Examen">
+            <span className="filter-row-label">Examen</span>
+            {EXAM_YEARS.filter((y) => !y.isCloud).map((y) => {
               const isSelected = selectedYear === y.id;
               return (
                 <button
                   key={y.id}
                   type="button"
-                  onClick={() => onSelectYear(y.id)}
-                  style={{
-                    padding: '0.2rem 0.55rem',
-                    borderRadius: 'var(--radius-full)',
-                    fontSize: '0.72rem',
-                    fontWeight: isSelected ? 800 : 500,
-                    background: isSelected ? 'var(--primary)' : 'var(--bg-surface)',
-                    color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                    border: isSelected ? '1px solid var(--primary)' : '1px solid var(--border-subtle)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    transition: 'all 0.15s ease'
+                  role="radio"
+                  aria-checked={isSelected}
+                  className={`chip ${isSelected ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setCurrentIndex(0);
+                    onSelectYear(y.id);
                   }}
                 >
                   {y.short || y.name}
+                  {y.latest && <span className="chip-tag">Último</span>}
                 </button>
               );
             })}
           </div>
         )}
 
-        {/* Row 2: Category Pills */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem', marginRight: '0.2rem' }}>
-            <BookOpen size={13} color="var(--primary)" />
-            <span>Área:</span>
-          </span>
+        <div className="filter-row" role="radiogroup" aria-label="Área del temario">
+          <span className="filter-row-label">Área</span>
           {Object.values(CATEGORIES).map((cat) => {
             const isSelected = selectedCategory === cat.id;
+            const count = categoryCounts[cat.id] || 0;
+            if (cat.id !== 'all' && count === 0) return null;
             return (
               <button
                 key={cat.id}
                 id={`cat-pill-${cat.id}`}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`chip ${isSelected ? 'is-active' : ''}`}
                 onClick={() => handleCategoryChange(cat.id)}
-                style={{
-                  padding: '0.22rem 0.55rem',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: '0.72rem',
-                  fontWeight: isSelected ? 800 : 500,
-                  background: isSelected ? 'var(--primary-light)' : 'var(--bg-surface)',
-                  color: isSelected ? 'var(--primary)' : 'var(--text-secondary)',
-                  border: isSelected ? '1px solid var(--primary)' : '1px solid var(--border-subtle)',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  transition: 'all 0.15s ease'
-                }}
               >
                 {cat.shortName}
+                <span className="chip-count">{count}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Main Question Display */}
       {currentQ ? (
-        <div style={{ maxWidth: '900px', margin: '0 auto' }}>
+        <div className="tutor-card-wrap">
           <QuestionCard
             question={currentQ}
             currentIndex={currentIndex}
@@ -165,8 +174,8 @@ export function TutorMode({
           />
         </div>
       ) : (
-        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-          No hay preguntas disponibles para esta categoría.
+        <div className="panel-card" style={{ textAlign: 'center', padding: '3rem 1.5rem', color: 'var(--text-muted)' }}>
+          No hay preguntas de esta área en el examen elegido.
         </div>
       )}
     </div>

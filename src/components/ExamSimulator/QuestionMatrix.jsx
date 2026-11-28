@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Filter, Bookmark, Flag, CheckCircle2 } from 'lucide-react';
 
 export function QuestionMatrix({
   questions,
@@ -9,55 +8,37 @@ export function QuestionMatrix({
   flaggedQuestions,
   isReviewMode
 }) {
-  const [filter, setFilter] = useState('all'); // 'all' (todas), 'answered' (respondidas), 'pending' (pendientes), 'flagged' (marcadas)
+  const [filter, setFilter] = useState('all'); // all | answered | pending | flagged
 
-  const filteredQuestions = questions.filter((q, idx) => {
-    const isAnswered = !!userAnswers[q.id];
-    const isFlagged = !!flaggedQuestions[q.id];
+  const answeredTotal = Object.keys(userAnswers).length;
+  const flaggedTotal = Object.keys(flaggedQuestions).length;
 
-    if (filter === 'answered') return isAnswered;
-    if (filter === 'pending') return !isAnswered;
-    if (filter === 'flagged') return isFlagged;
-    return true;
-  });
+  const filters = [
+    { id: 'all', label: `Todas (${questions.length})` },
+    { id: 'answered', label: `Respondidas (${answeredTotal})` },
+    { id: 'pending', label: `Pendientes (${questions.length - answeredTotal})` },
+    { id: 'flagged', label: `Marcadas (${flaggedTotal})` }
+  ];
 
   return (
-    <aside className="matrix-sidebar" id="question-matrix-sidebar">
+    <aside className="matrix-sidebar" id="question-matrix-sidebar" aria-labelledby="matrix-title">
       <div className="matrix-header">
-        <h3 style={{ fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <CheckCircle2 size={18} color="var(--primary)" />
-          Navegación de Preguntas
-        </h3>
-        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-          {Object.keys(userAnswers).length} de {questions.length}
-        </span>
+        <h3 id="matrix-title">Preguntas</h3>
+        <span>{answeredTotal} de {questions.length}</span>
       </div>
 
       <div className="matrix-filters">
-        <button
-          className={`matrix-filter-btn ${filter === 'all' ? 'active' : ''}`}
-          onClick={() => setFilter('all')}
-        >
-          Todas ({questions.length})
-        </button>
-        <button
-          className={`matrix-filter-btn ${filter === 'answered' ? 'active' : ''}`}
-          onClick={() => setFilter('answered')}
-        >
-          Respondidas ({Object.keys(userAnswers).length})
-        </button>
-        <button
-          className={`matrix-filter-btn ${filter === 'pending' ? 'active' : ''}`}
-          onClick={() => setFilter('pending')}
-        >
-          Pendientes ({questions.length - Object.keys(userAnswers).length})
-        </button>
-        <button
-          className={`matrix-filter-btn ${filter === 'flagged' ? 'active' : ''}`}
-          onClick={() => setFilter('flagged')}
-        >
-          Marcadas ({Object.keys(flaggedQuestions).length})
-        </button>
+        {filters.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={`matrix-filter-btn ${filter === f.id ? 'active' : ''}`}
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
       <div className="matrix-grid">
@@ -68,16 +49,13 @@ export function QuestionMatrix({
 
           let statusClass = '';
           if (isReviewMode) {
-            const isCorrect = userAnswers[q.id] === q.correctAnswer;
-            statusClass = isCorrect ? 'correct-rev' : 'incorrect-rev';
-          } else {
-            if (isAnswered) statusClass = 'answered';
+            statusClass = userAnswers[q.id] === q.correctAnswer ? 'correct-rev' : 'incorrect-rev';
+          } else if (isAnswered) {
+            statusClass = 'answered';
           }
-
           if (isFlagged) statusClass += ' flagged';
           if (isCurrent) statusClass += ' current';
 
-          // Hidden by filter check
           const isVisible =
             filter === 'all' ||
             (filter === 'answered' && isAnswered) ||
@@ -88,15 +66,32 @@ export function QuestionMatrix({
             <button
               key={q.id}
               id={`matrix-item-${idx + 1}`}
+              type="button"
               className={`matrix-item ${statusClass}`}
-              style={{ opacity: isVisible ? 1 : 0.25 }}
+              style={{ opacity: isVisible ? 1 : 0.22 }}
+              aria-current={isCurrent ? 'step' : undefined}
               onClick={() => onSelectQuestion(idx)}
-              title={`Pregunta ${idx + 1}${isFlagged ? ' (Marcada)' : ''}${isAnswered ? ' (Respondida)' : ''}`}
+              title={`Pregunta ${idx + 1}${isFlagged ? ' · marcada' : ''}${isAnswered ? ' · respondida' : ''}`}
             >
               {idx + 1}
             </button>
           );
         })}
+      </div>
+
+      <div className="matrix-legend" aria-hidden="true">
+        {isReviewMode ? (
+          <>
+            <span><i style={{ background: 'var(--success-bg)', border: '1px solid var(--success-border)' }} />Correcta</span>
+            <span><i style={{ background: 'var(--danger-bg)', border: '1px solid var(--danger-border)' }} />Incorrecta o en blanco</span>
+          </>
+        ) : (
+          <>
+            <span><i style={{ background: 'var(--primary-soft)' }} />Respondida</span>
+            <span><i style={{ background: 'var(--bg-app)', border: '1px solid var(--border-medium)' }} />Pendiente</span>
+          </>
+        )}
+        <span><i style={{ background: 'var(--flagged)', borderRadius: '50%', width: '8px', height: '8px' }} />Marcada</span>
       </div>
     </aside>
   );

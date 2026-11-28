@@ -28,7 +28,10 @@ node scripts/buildQuestionsData.js
    | Variable | Uso |
    | --- | --- |
    | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Conexión a Supabase; la seguridad la dan las políticas RLS |
-   | `VITE_GROQ_API_KEY` (o `VITE_NVIDIA_API_KEY` / `VITE_GEMINI_API_KEY`) | Clave por defecto del generador IA |
+   | `VITE_AI_BASE_URL`, `VITE_AI_API_KEY`, `VITE_AI_MODEL` | IA del generador y del modo tutor. Sirve cualquier API compatible con OpenAI; con Groq: `https://api.groq.com/openai/v1` y `qwen/qwen3.8-27b` |
+   | `VITE_GROQ_API_KEY` (o `VITE_NVIDIA_API_KEY` / `VITE_GEMINI_API_KEY`) | Nombres antiguos; se usan solo si falta `VITE_AI_API_KEY` |
+
+   Las variables `VITE_` quedan dentro del JavaScript público: cualquiera que abra la página puede leer esa clave.
 
 3. Cada usuario también puede pegar otra clave en "⚙️ Claves"; se guarda solo en su navegador.
 

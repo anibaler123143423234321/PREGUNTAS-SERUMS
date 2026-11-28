@@ -62,6 +62,10 @@ export async function testSupabaseConnection() {
 
   const { data, error } = await client.from('preguntas_ia').select('id').limit(1);
   if (error) {
+    // 42501: la tabla existe, pero las políticas RLS exigen iniciar sesión
+    if (error.code === '42501') {
+      throw new Error('Conectado a Supabase. Inicia sesión para leer y guardar preguntas en la nube.');
+    }
     throw new Error(`Error en Supabase: ${error.message} (Verifica que la tabla "preguntas_ia" exista)`);
   }
 

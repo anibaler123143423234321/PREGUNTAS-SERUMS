@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Sparkles, Cpu, RefreshCw, Key, Layers, CheckCircle2, Bookmark, Zap, Lightbulb, Clock, Target, ShieldCheck, Flame, Play, Tag, Database, Cloud, Check, AlertCircle, FileText, Image, Trash2, X, Download } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { CATEGORIES } from '../../data/categories';
-import { generateSingleQuestion, generateExamBatch, getAiProviderLabel } from '../../services/aiService';
+import { generateSingleQuestion, generateExamBatch, getAiProviderLabel, AI_KEY_STORAGE, DEFAULT_API_KEY } from '../../services/aiService';
 import { SERUMS_PEARLS_BY_CATEGORY, HIGH_YIELD_TOPIC_PILLS } from '../../data/serumsPearls';
 import {
   saveAiQuestionToCloud,
@@ -23,7 +23,7 @@ const SHARED_CATEGORY_IDS = ['all', 'salud_publica', 'gestion_aps', 'etica_legal
 
 const DIFFICULTY_OPTIONS = [
   { id: 'standard', label: 'Estándar MINSA', short: 'Estándar', icon: Target },
-  { id: 'high', label: 'Alta Rentabilidad', short: 'Alta Rent.', icon: Flame },
+  { id: 'high', label: 'Alta rentabilidad', short: 'Alta rentabilidad', icon: Flame },
   { id: 'normative', label: 'Normativa NTS', short: 'Normas NTS', icon: ShieldCheck }
 ];
 
@@ -37,16 +37,9 @@ export function AiExamGenerator({
   const career = useCareer();
   const isMedicine = career.id === 'medicina';
 
-  const defaultAiKey = import.meta.env.VITE_GROQ_API_KEY || import.meta.env.VITE_NVIDIA_API_KEY || '';
-  const [apiKey, setApiKey] = useLocalStorage('serums_ai_active_api_key', defaultAiKey);
-
-  // Auto-actualizar automáticamente a Groq LPU si la clave guardada en localStorage es la antigua o está vacía
-  useEffect(() => {
-    const groqKey = import.meta.env.VITE_GROQ_API_KEY;
-    if (groqKey && (!apiKey || apiKey.startsWith('nvapi-'))) {
-      setApiKey(groqKey);
-    }
-  }, []);
+  // Clave propia pegada en "Claves"; si está vacía se usa la del archivo .env
+  const [apiKey, setApiKey] = useLocalStorage(AI_KEY_STORAGE, '');
+  const activeKey = String(apiKey || '').trim() || DEFAULT_API_KEY;
   const [showKeyConfig, setShowKeyConfig] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
   const [isExportingPng, setIsExportingPng] = useState(false);
@@ -100,7 +93,7 @@ export function AiExamGenerator({
     try {
       saveSupabaseCredentials(supabaseUrl, supabaseKey);
       await testSupabaseConnection();
-      setSupabaseTestResult({ success: true, message: '¡Conexión exitosa con la tabla "preguntas_ia"!' });
+      setSupabaseTestResult({ success: true, message: 'Conexión correcta con la tabla "preguntas_ia".' });
       setIsCloudEnabled(true);
     } catch (err) {
       setSupabaseTestResult({ success: false, message: err.message });
@@ -158,7 +151,7 @@ export function AiExamGenerator({
         category: activeCategory,
         difficulty: singleDifficulty,
         topic: customTopic,
-        apiKey,
+        apiKey: activeKey,
         careerId: career.id
       });
       setQuestionsHistory((prev) => {
@@ -261,7 +254,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
       setIsExportingPng(true);
       const dataUrl = await toPng(questionCardRef.current, {
         cacheBust: true,
-        backgroundColor: '#0f172a',
+        backgroundColor: getComputedStyle(document.body).backgroundColor || '#f3f1ec',
         pixelRatio: 2
       });
       const link = document.createElement('a');
@@ -295,7 +288,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
         category: activeCategory,
         difficulty: singleDifficulty,
         topic: customTopic,
-        apiKey,
+        apiKey: activeKey,
         careerId: career.id
       });
       if (questions.length > 0) {
@@ -318,80 +311,82 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
       {showKeyConfig && (
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-lg)', padding: '1.25rem', marginBottom: '1.25rem', animation: 'fadeIn 0.25s ease-in-out', boxShadow: 'var(--shadow-md)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <h4 style={{ fontSize: '0.95rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 800, color: 'var(--text-main)' }}>
+            <h4 style={{ fontSize: '0.95rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 600, color: 'var(--text-main)' }}>
               <Key size={17} color="var(--primary)" />
-              <span>Motores de Inteligencia Artificial y Base de Datos Cloud</span>
+              <span>Claves de IA y base de datos</span>
             </h4>
             <button
               type="button"
               className="action-btn-sm"
               onClick={() => setShowDocs(true)}
-              style={{ fontSize: '0.74rem', padding: '0.25rem 0.65rem', background: 'rgba(2, 132, 199, 0.1)', borderColor: 'var(--primary)', color: 'var(--primary)', fontWeight: 700 }}
+              style={{ fontSize: '0.8125rem', padding: '0.25rem 0.65rem', background: 'var(--primary-light)', borderColor: 'var(--primary)', color: 'var(--primary)', fontWeight: 600 }}
             >
-              📚 Ver Cuotas & Documentación
+              Ver cuotas y documentación
             </button>
           </div>
 
           {/* AI Engine Key */}
           <div style={{ marginBottom: '1rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)' }}>
+              <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 1. Clave de Motor de IA (Groq Cloud recomendada):
               </label>
               <a
                 href="https://console.groq.com/keys"
                 target="_blank"
                 rel="noreferrer"
-                style={{ fontSize: '0.72rem', color: 'var(--primary)', textDecoration: 'underline', fontWeight: 600 }}
+                style={{ fontSize: '0.8125rem', color: 'var(--primary)', textDecoration: 'underline', fontWeight: 600 }}
               >
-                ⚡ Obtener clave gratis de Groq (Ultra Rápido)
+                Obtener una clave gratis de Groq
               </a>
             </div>
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Pega tu clave de Groq (gsk_...), Gemini (AIzaSy...) o NVIDIA (nvapi-...)"
+              placeholder={DEFAULT_API_KEY
+                ? `Déjalo vacío para usar la clave del .env (${getAiProviderLabel(DEFAULT_API_KEY)})`
+                : 'Pega tu clave de Groq (gsk_...), Gemini (AIzaSy...) o NVIDIA (nvapi-...)'}
               style={{ width: '100%', padding: '0.5rem 0.75rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', color: 'var(--text-main)', fontSize: '0.84rem' }}
             />
           </div>
 
           {/* Supabase Cloud Configuration */}
-          <div style={{ padding: '0.9rem', background: 'rgba(2, 132, 199, 0.04)', border: '1px solid rgba(2, 132, 199, 0.2)', borderRadius: 'var(--radius-md)', marginBottom: '1rem' }}>
+          <div style={{ padding: '0.9rem', background: 'var(--primary-light)', border: '1px solid color-mix(in oklab, var(--primary) 34%, transparent)', borderRadius: 'var(--radius-md)', marginBottom: '1rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 <Cloud size={15} color="var(--primary)" />
                 <span>2. Base de Datos Supabase (PostgreSQL Cloud):</span>
               </label>
-              <span style={{ fontSize: '0.72rem', color: 'var(--primary)', fontWeight: 700 }}>Tabla: preguntas_ia</span>
+              <span style={{ fontSize: '0.8125rem', color: 'var(--primary)', fontWeight: 600 }}>Tabla: preguntas_ia</span>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.6rem', marginBottom: '0.6rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.2rem', fontWeight: 600 }}>Project URL:</label>
+                <label style={{ display: 'block', fontSize: '0.8125rem', color: 'var(--text-muted)', marginBottom: '0.2rem', fontWeight: 600 }}>Project URL:</label>
                 <input
                   type="text"
                   value={supabaseUrl}
                   onChange={(e) => setSupabaseUrl(e.target.value)}
                   placeholder="https://xyzcompany.supabase.co"
-                  style={{ width: '100%', padding: '0.45rem 0.7rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-xs)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                  style={{ width: '100%', padding: '0.45rem 0.7rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-xs)', color: 'var(--text-main)', fontSize: '0.8125rem' }}
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.2rem', fontWeight: 600 }}>Anon Public API Key (Token):</label>
+                <label style={{ display: 'block', fontSize: '0.8125rem', color: 'var(--text-muted)', marginBottom: '0.2rem', fontWeight: 600 }}>Anon Public API Key (Token):</label>
                 <input
                   type="password"
                   value={supabaseKey}
                   onChange={(e) => setSupabaseKey(e.target.value)}
                   placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
-                  style={{ width: '100%', padding: '0.45rem 0.7rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-xs)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                  style={{ width: '100%', padding: '0.45rem 0.7rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-xs)', color: 'var(--text-main)', fontSize: '0.8125rem' }}
                 />
               </div>
             </div>
 
             {/* Test result feedback */}
             {supabaseTestResult && (
-              <div style={{ padding: '0.45rem 0.75rem', borderRadius: 'var(--radius-xs)', fontSize: '0.76rem', marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.45rem', background: supabaseTestResult.success ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)', color: supabaseTestResult.success ? '#34d399' : 'var(--danger)', border: supabaseTestResult.success ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)', fontWeight: 600 }}>
+              <div style={{ padding: '0.45rem 0.75rem', borderRadius: 'var(--radius-xs)', fontSize: '0.8125rem', marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.45rem', background: supabaseTestResult.success ? 'var(--success-bg)' : 'var(--danger-bg)', color: supabaseTestResult.success ? 'var(--success)' : 'var(--danger)', border: supabaseTestResult.success ? '1px solid var(--success-border)' : '1px solid var(--danger-border)', fontWeight: 600 }}>
                 {supabaseTestResult.success ? <Check size={14} /> : <AlertCircle size={14} />}
                 <span>{supabaseTestResult.message}</span>
               </div>
@@ -403,10 +398,10 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                 className="action-btn-sm"
                 onClick={handleTestSupabase}
                 disabled={isTestingSupabase}
-                style={{ fontSize: '0.74rem', padding: '0.35rem 0.7rem' }}
+                style={{ fontSize: '0.8125rem', padding: '0.35rem 0.7rem' }}
               >
                 {isTestingSupabase ? <RefreshCw size={12} className="animate-spin" /> : <Cloud size={12} />}
-                <span>Probar Conexión</span>
+                <span>Probar la conexión</span>
               </button>
             </div>
           </div>
@@ -415,8 +410,8 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
             <button className="btn-secondary" onClick={() => setShowKeyConfig(false)} style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}>
               Cancelar
             </button>
-            <button className="btn-primary" onClick={handleSaveSupabaseConfig} style={{ padding: '0.45rem 1.25rem', fontSize: '0.82rem', fontWeight: 700 }}>
-              Guardar Configuración
+            <button className="btn-primary" onClick={handleSaveSupabaseConfig} style={{ padding: '0.45rem 1.25rem', fontSize: '0.82rem', fontWeight: 600 }}>
+              Guardar la configuración
             </button>
           </div>
         </div>
@@ -437,16 +432,16 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                   alignItems: 'center',
                   gap: '0.3rem',
                   padding: '0.2rem 0.55rem',
-                  background: !apiKey || apiKey.startsWith('gsk_') ? 'rgba(16, 185, 129, 0.15)' : 'rgba(139, 92, 246, 0.15)',
-                  color: !apiKey || apiKey.startsWith('gsk_') ? '#10b981' : '#a78bfa',
-                  border: !apiKey || apiKey.startsWith('gsk_') ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(139, 92, 246, 0.3)',
+                  background: !activeKey || activeKey.startsWith('gsk_') ? 'var(--success-bg)' : 'var(--primary-light)',
+                  color: !activeKey || activeKey.startsWith('gsk_') ? 'var(--success)' : 'var(--primary)',
+                  border: !activeKey || activeKey.startsWith('gsk_') ? '1px solid var(--success-border)' : '1px solid color-mix(in oklab, var(--primary) 34%, transparent)',
                   borderRadius: 'var(--radius-full)',
-                  fontSize: '0.7rem',
-                  fontWeight: 800
+                  fontSize: '0.8125rem',
+                  fontWeight: 600
                 }}
               >
                 <Zap size={12} className="animate-pulse" />
-                <span>{getAiProviderLabel(apiKey || '')}</span>
+                <span>{getAiProviderLabel(activeKey)}</span>
               </div>
 
               <button
@@ -455,37 +450,37 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                 onClick={() => setShowKeyConfig(!showKeyConfig)}
                 style={{
                   background: showKeyConfig ? 'var(--primary)' : 'var(--bg-surface)',
-                  color: showKeyConfig ? '#fff' : 'var(--text-main)',
+                  color: showKeyConfig ? 'var(--on-accent)' : 'var(--text-main)',
                   border: '1px solid var(--border-medium)',
-                  fontSize: '0.72rem',
+                  fontSize: '0.8125rem',
                   padding: '0.25rem 0.55rem',
                   borderRadius: 'var(--radius-sm)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.25rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   cursor: 'pointer'
                 }}
                 title="Configurar claves de IA y Supabase Cloud"
               >
                 <Key size={12} />
-                <span>{showKeyConfig ? 'Ocultar' : '⚙️ Claves'}</span>
+                <span>{showKeyConfig ? 'Ocultar claves' : 'Claves'}</span>
               </button>
             </div>
 
-            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: '0 0 0.15rem 0', color: 'var(--text-main)' }}>
-              Panel de Simulación IA
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', margin: 0, lineHeight: 1.35 }}>
-              {career.emoji} Adaptado a {career.name} y a la normativa MINSA.
+            <h1 style={{ fontSize: '1.125rem', fontWeight: 600, margin: '0 0 0.15rem 0', color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
+              Preguntas nuevas con IA
+            </h1>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', margin: 0, lineHeight: 1.35 }}>
+              Casos clínicos inéditos de {career.name}, según la normativa del MINSA.
             </p>
           </div>
 
           {/* Step 1: Specialty Pills */}
           <div style={{ marginBottom: '1rem' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', color: 'var(--text-main)', marginBottom: '0.45rem', fontWeight: 800 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem', color: 'var(--text-main)', marginBottom: '0.45rem', fontWeight: 600 }}>
               <Layers size={14} color="var(--primary)" />
-              <span>1. Área Temática:</span>
+              <span>1. Área del temario</span>
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem' }}>
               {visibleCategories.map((c) => {
@@ -498,15 +493,15 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                     style={{
                       padding: '0.35rem 0.5rem',
                       borderRadius: 'var(--radius-sm)',
-                      fontSize: '0.74rem',
-                      fontWeight: isSelected ? 800 : 600,
+                      fontSize: '0.8125rem',
+                      fontWeight: 600,
                       background: isSelected ? 'var(--primary)' : 'var(--bg-surface)',
-                      color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                      color: isSelected ? 'var(--on-accent)' : 'var(--text-secondary)',
                       border: isSelected ? '1px solid var(--primary)' : '1px solid var(--border-medium)',
                       cursor: 'pointer',
                       textAlign: 'center',
                       transition: 'all 0.15s ease',
-                      boxShadow: isSelected ? '0 2px 6px rgba(2, 132, 199, 0.35)' : 'none'
+                      boxShadow: 'none'
                     }}
                   >
                     {c.shortName || c.name}
@@ -518,9 +513,9 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
 
           {/* Step 2: Complexity */}
           <div style={{ marginBottom: '1rem' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', color: 'var(--text-main)', marginBottom: '0.45rem', fontWeight: 800 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem', color: 'var(--text-main)', marginBottom: '0.45rem', fontWeight: 600 }}>
               <Target size={14} color="var(--primary)" />
-              <span>2. Nivel de Complejidad:</span>
+              <span>2. Dificultad</span>
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               {DIFFICULTY_OPTIONS.map((d) => {
@@ -537,8 +532,8 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                       gap: '0.45rem',
                       padding: '0.45rem 0.65rem',
                       borderRadius: 'var(--radius-sm)',
-                      fontSize: '0.78rem',
-                      fontWeight: isSelected ? 800 : 600,
+                      fontSize: '0.8125rem',
+                      fontWeight: 600,
                       background: isSelected ? 'var(--primary-light)' : 'var(--bg-surface)',
                       color: isSelected ? 'var(--primary)' : 'var(--text-secondary)',
                       border: isSelected ? '1.5px solid var(--primary)' : '1px solid var(--border-medium)',
@@ -558,16 +553,16 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
           {/* Step 3: Custom Topic & Quick Pills */}
           <div style={{ marginBottom: '1.15rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', color: 'var(--text-main)', fontWeight: 800 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem', color: 'var(--text-main)', fontWeight: 600 }}>
                 <Tag size={14} color="var(--primary)" />
-                <span>3. Tema Libre / Fijas:</span>
+                <span>3. Tema (opcional)</span>
               </label>
               {customTopic && (
                 <button
                   onClick={() => setCustomTopic('')}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--danger)', fontSize: '0.7rem', cursor: 'pointer', padding: 0, fontWeight: 700 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--danger)', fontSize: '0.8125rem', cursor: 'pointer', padding: 0, fontWeight: 600 }}
                 >
-                  ✕ Borrar
+                  Borrar
                 </button>
               )}
             </div>
@@ -577,7 +572,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
               value={customTopic}
               onChange={(e) => setCustomTopic(e.target.value.slice(0, 80))}
               disabled={isLoadingSingle || isGeneratingMini}
-              style={{ width: '100%', padding: '0.45rem 0.65rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', color: 'var(--text-main)', fontSize: '0.78rem', outline: 'none', marginBottom: '0.45rem' }}
+              style={{ width: '100%', padding: '0.45rem 0.65rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', color: 'var(--text-main)', fontSize: '0.8125rem', outline: 'none', marginBottom: '0.45rem' }}
             />
 
             {/* Quick Pills */}
@@ -592,14 +587,14 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                     disabled={isLoadingSingle || isGeneratingMini}
                     style={{
                       padding: '0.18rem 0.45rem',
-                      fontSize: '0.68rem',
+                      fontSize: '0.8125rem',
                       borderRadius: 'var(--radius-full)',
                       background: isPillActive ? 'var(--primary-light)' : 'var(--bg-surface)',
                       color: isPillActive ? 'var(--primary)' : 'var(--text-secondary)',
                       border: isPillActive ? '1px solid var(--primary)' : '1px solid var(--border-subtle)',
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
-                      fontWeight: isPillActive ? 700 : 500
+                      fontWeight: isPillActive ? 600 : 500
                     }}
                   >
                     {p.label}
@@ -620,9 +615,9 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                 width: '100%',
                 padding: '0.65rem 1rem',
                 fontSize: '0.88rem',
-                fontWeight: 800,
+                fontWeight: 600,
                 borderRadius: 'var(--radius-md)',
-                boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)',
+                boxShadow: 'none',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -631,13 +626,13 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
             >
               {isLoadingSingle ? (
                 <>
-                  <PulseRadarLoader size={18} color="#ffffff" />
+                  <PulseRadarLoader size={18} color="currentColor" />
                   <span>Redactando ({elapsedSeconds}s)...</span>
                 </>
               ) : (
                 <>
                   <Sparkles size={16} />
-                  <span>⚡ Generar Pregunta Inédita</span>
+                  <span>Generar una pregunta</span>
                 </>
               )}
             </button>
@@ -646,18 +641,18 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
               className="btn-secondary"
               onClick={handleGenerateMiniChallenge}
               disabled={isLoadingSingle || isGeneratingMini}
-              style={{ width: '100%', padding: '0.55rem 1rem', fontSize: '0.8rem', fontWeight: 700, borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+              style={{ width: '100%', padding: '0.55rem 1rem', fontSize: '0.8125rem', fontWeight: 600, borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
               title="Genera un reto corto de 2 preguntas de simulación"
             >
               {isGeneratingMini ? (
                 <>
                   <PulseRadarLoader size={16} color="var(--primary)" />
-                  <span>Generando mini-reto...</span>
+                  <span>Generando el mini reto…</span>
                 </>
               ) : (
                 <>
                   <Layers size={14} />
-                  <span>Mini-Reto (2 Preguntas)</span>
+                  <span>Mini reto de 2 preguntas</span>
                 </>
               )}
             </button>
@@ -668,7 +663,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                 className="action-btn-sm"
                 onClick={handleClearAiSession}
                 disabled={isLoadingSingle || isGeneratingMini}
-                style={{ width: '100%', background: 'transparent', borderColor: 'var(--border-medium)', color: 'var(--text-muted)', fontSize: '0.76rem', padding: '0.4rem', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem' }}
+                style={{ width: '100%', background: 'transparent', borderColor: 'var(--border-medium)', color: 'var(--text-muted)', fontSize: '0.8125rem', padding: '0.4rem', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem' }}
               >
                 <RefreshCw size={12} />
                 <span>Reiniciar Sesión ({questionsHistory.length} generadas)</span>
@@ -685,11 +680,11 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
           {(isLoadingSingle || isGeneratingMini) && (
             <div style={{ padding: '1.25rem', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm)', animation: 'fadeIn 0.3s ease-in' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--primary)', fontWeight: 800, fontSize: '0.92rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--primary)', fontWeight: 600, fontSize: '0.92rem' }}>
                   <Zap size={20} className="animate-pulse" />
                   <span>La IA está redactando tu pregunta de {career.shortName}...</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.8rem', background: 'var(--bg-surface)', padding: '0.25rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)', fontWeight: 700 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.8125rem', background: 'var(--bg-surface)', padding: '0.25rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)', fontWeight: 600 }}>
                   <Clock size={14} color="var(--primary)" />
                   <span>Tiempo transcurrido: {elapsedSeconds}s</span>
                 </div>
@@ -697,9 +692,9 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
 
               {/* Rotating Medical Flash Tip */}
               <div style={{ background: 'var(--bg-surface)', padding: '0.85rem 1.1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'flex-start', gap: '0.6rem' }}>
-                <Lightbulb size={18} color="#f59e0b" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <Lightbulb size={18} color="var(--warning)" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <p style={{ fontSize: '0.84rem', color: 'var(--text-main)', margin: 0, lineHeight: 1.5 }}>
-                  <strong style={{ color: '#f59e0b' }}>Perla Clave SERUMS: </strong>
+                  <strong style={{ color: 'var(--warning)' }}>Perla para el examen: </strong>
                   <span>{activePearlsList[tipIndex % activePearlsList.length]}</span>
                 </p>
               </div>
@@ -711,8 +706,8 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
             <div
               style={{
                 padding: '1rem 1.25rem',
-                background: 'rgba(239, 68, 68, 0.08)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
+                background: 'var(--danger-bg)',
+                border: '1px solid var(--danger-border)',
                 borderRadius: 'var(--radius-lg)',
                 display: 'flex',
                 alignItems: 'center',
@@ -726,9 +721,9 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                 <AlertCircle size={20} color="var(--danger)" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div>
                   <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--danger)', marginBottom: '0.2rem' }}>
-                    Aviso de Conexión
+                    No pudimos generar la pregunta
                   </strong>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                     {singleError.includes('<!DOCTYPE') || singleError.includes('404') || singleError.includes('Page not found')
                       ? 'Fallo temporal de conexión con el servidor de IA. Presiona "Reintentar Ahora".'
                       : singleError}
@@ -740,21 +735,21 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                 onClick={handleGenerateNextQuestion}
                 style={{
                   background: 'var(--danger)',
-                  color: '#ffffff',
+                  color: 'var(--on-accent)',
                   border: 'none',
                   padding: '0.5rem 1.1rem',
                   borderRadius: 'var(--radius-sm)',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.35rem',
-                  boxShadow: '0 2px 8px rgba(239, 68, 68, 0.3)'
+                  boxShadow: 'none'
                 }}
               >
                 <RefreshCw size={14} />
-                <span>Reintentar Ahora</span>
+                <span>Intentar otra vez</span>
               </button>
             </div>
           )}
@@ -771,7 +766,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                     type="button"
                     className="action-btn-sm"
                     onClick={() => handleDownloadTxt(questionsHistory[currentIndex])}
-                    style={{ fontSize: '0.74rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 600 }}
+                    style={{ fontSize: '0.8125rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 600 }}
                     title="Descargar esta pregunta en archivo de texto (.txt)"
                   >
                     <FileText size={13} color="var(--primary)" />
@@ -783,10 +778,10 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                     className="action-btn-sm"
                     onClick={handleDownloadPng}
                     disabled={isExportingPng}
-                    style={{ fontSize: '0.74rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 600 }}
+                    style={{ fontSize: '0.8125rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 600 }}
                     title="Descargar captura en imagen PNG de alta resolución"
                   >
-                    {isExportingPng ? <RefreshCw size={13} className="animate-spin" /> : <Image size={13} color="#10b981" />}
+                    {isExportingPng ? <RefreshCw size={13} className="animate-spin" /> : <Image size={13} color="var(--success)" />}
                     <span>{isExportingPng ? 'Generando...' : 'Descargar .png'}</span>
                   </button>
 
@@ -802,7 +797,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                       downloadAnchor.click();
                       downloadAnchor.remove();
                     }}
-                    style={{ fontSize: '0.74rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                    style={{ fontSize: '0.8125rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
                     title="Descargar sesión en JSON"
                   >
                     <Download size={13} />
@@ -813,14 +808,14 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                 {/* Right Status & Clear Question (X) */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                   {isCloudEnabled && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem' }}>
                       {cloudSyncStatus === 'saving' && (
                         <span style={{ color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                           <RefreshCw size={12} className="animate-spin" /> Guardando en Supabase...
                         </span>
                       )}
                       {cloudSyncStatus === 'saved' && (
-                        <span style={{ color: '#10b981', display: 'flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700 }}>
+                        <span style={{ color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '0.25rem', fontWeight: 600 }}>
                           <Check size={14} /> Cloud Guardado
                         </span>
                       )}
@@ -838,15 +833,15 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                     className="action-btn-sm"
                     onClick={handleClearQuestion}
                     style={{
-                      fontSize: '0.74rem',
+                      fontSize: '0.8125rem',
                       padding: '0.3rem 0.65rem',
-                      background: 'rgba(239, 68, 68, 0.1)',
-                      borderColor: 'rgba(239, 68, 68, 0.3)',
+                      background: 'var(--danger-bg)',
+                      borderColor: 'var(--danger-border)',
                       color: 'var(--danger)',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.3rem',
-                      fontWeight: 700
+                      fontWeight: 600
                     }}
                     title="Limpiar y cerrar la pregunta actual de la pantalla"
                   >
@@ -878,7 +873,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                   fontSize={fontSize}
                   showInstantFeedback={true}
                   allowInfiniteNext={true}
-                  nextButtonLabel={currentIndex === questionsHistory.length - 1 ? 'Siguiente Pregunta IA ✨' : 'Siguiente'}
+                  nextButtonLabel={currentIndex === questionsHistory.length - 1 ? 'Generar la siguiente' : 'Siguiente'}
                   isLoadingNext={isLoadingSingle}
                 />
               </div>
@@ -901,46 +896,46 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
                   minHeight: '420px'
                 }}
               >
-                <div style={{ width: '64px', height: '64px', borderRadius: 'var(--radius-full)', background: 'rgba(2, 132, 199, 0.12)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.25rem' }}>
+                <div style={{ width: '64px', height: '64px', borderRadius: 'var(--radius-full)', background: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.25rem' }}>
                   <Sparkles size={32} />
                 </div>
 
-                <h3 style={{ fontSize: '1.35rem', fontWeight: 800, margin: '0 0 0.5rem 0', color: 'var(--text-main)' }}>
-                  Generador IA · {career.name}
+                <h3 style={{ fontSize: '1.35rem', fontWeight: 600, margin: '0 0 0.5rem 0', color: 'var(--text-main)' }}>
+                  Practica con casos nuevos
                 </h3>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', maxWidth: '520px', lineHeight: 1.5, margin: '0 0 1.75rem 0' }}>
-                  Elige el área en el panel izquierdo y haz clic en <strong>"Generar Pregunta Inédita"</strong> para practicar con situaciones reales de establecimientos I-1 a I-4. Las preguntas generadas con IA pueden contener errores: contrástalas con la NTS vigente.
+                  Elige el área a la izquierda y pulsa <strong>Generar una pregunta</strong>. Cada caso ocurre en un establecimiento I-1 a I-4 del Perú. La IA puede equivocarse: contrasta la respuesta con la NTS vigente.
                 </p>
 
                 {/* 3 Feature Highlights */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem', width: '100%', maxWidth: '720px', textAlign: 'left' }}>
                   <div style={{ padding: '0.85rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
                       <ShieldCheck size={16} />
-                      <span>Normativa NTS MINSA</span>
+                      <span>Basado en las NTS</span>
                     </div>
-                    <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
-                      Casos clínicos basados en Guías Técnicas de Anemia, Dengue, Materno-Perinatal y TBC.
+                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
+                      Casos según las normas técnicas de anemia, dengue, salud materna y TBC.
                     </p>
                   </div>
 
                   <div style={{ padding: '0.85rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#10b981', fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--success)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
                       <Zap size={16} />
-                      <span>Groq LPU Instantáneo</span>
+                      <span>Lista en segundos</span>
                     </div>
-                    <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
-                      Respuestas ultra-rápidas (~1.5s) con justificación fisiopatológica completa.
+                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
+                      Cada pregunta llega con su justificación y el descarte de las otras alternativas.
                     </p>
                   </div>
 
                   <div style={{ padding: '0.85rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#8b5cf6', fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
                       <Cloud size={16} />
-                      <span>Sincronización Cloud</span>
+                      <span>Se guarda en tu cuenta</span>
                     </div>
-                    <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
-                      Guarda tus preguntas favoritas y respuestas erradas en tu cuenta de Supabase.
+                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
+                      Tus preguntas guardadas y tus errores te esperan en cualquier dispositivo.
                     </p>
                   </div>
                 </div>

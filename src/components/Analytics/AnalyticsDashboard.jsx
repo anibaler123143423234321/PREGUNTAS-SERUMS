@@ -1,6 +1,14 @@
-import React from 'react';
-import { BarChart3, Award, TrendingUp, Clock, CheckCircle2, AlertCircle, BookOpen, Sparkles } from 'lucide-react';
-import { CATEGORIES } from '../../data/categories';
+import React, { useMemo } from 'react';
+import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
+import { QUESTIONS_DATA } from '../../data/questionsData';
+
+const LATEST_EXAM = EXAM_YEARS.find((y) => y.latest) || EXAM_YEARS[0];
+
+function formatDuration(totalSeconds = 0) {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${mins} min ${String(secs).padStart(2, '0')} s`;
+}
 
 export function AnalyticsDashboard({
   examHistory = [],
@@ -10,131 +18,127 @@ export function AnalyticsDashboard({
   const totalExams = examHistory.length;
   const avgScore = totalExams > 0
     ? (examHistory.reduce((acc, curr) => acc + curr.score, 0) / totalExams).toFixed(2)
-    : '0.00';
-  const maxScore = totalExams > 0
-    ? Math.max(...examHistory.map((e) => e.score)).toFixed(2)
-    : '0.00';
-  const latestExam = totalExams > 0 ? examHistory[examHistory.length - 1] : null;
+    : null;
+  const maxScore = totalExams > 0 ? Math.max(...examHistory.map((e) => e.score)).toFixed(2) : null;
+  const recent = examHistory.slice(-8);
+
+  // Reparto por área del último examen oficial (clasificación automática por tema)
+  const latestDistribution = useMemo(() => {
+    const qs = QUESTIONS_DATA.filter((q) => q.year === LATEST_EXAM.id);
+    const counts = {};
+    qs.forEach((q) => { counts[q.category] = (counts[q.category] || 0) + 1; });
+    return Object.entries(counts)
+      .map(([id, count]) => ({ id, count, cat: CATEGORIES[id] || { shortName: id, color: 'var(--primary)' } }))
+      .sort((a, b) => b.count - a.count)
+      .map((row) => ({ ...row, percent: qs.length ? Math.round((row.count / qs.length) * 100) : 0 }));
+  }, []);
+  const maxCount = latestDistribution[0]?.count || 1;
+
+  const tiles = [
+    { label: 'Simulacros terminados', value: totalExams, note: totalExams === 1 ? 'intento guardado' : 'intentos guardados' },
+    { label: 'Nota promedio', value: avgScore ?? '—', note: 'escala de 0 a 20' },
+    { label: 'Mejor nota', value: maxScore ?? '—', note: maxScore && Number(maxScore) >= 11 ? 'sobre la referencia de 11' : 'referencia: 11.00' },
+    { label: 'Errores por repasar', value: mistakesCount, note: `${savedCount} ${savedCount === 1 ? 'pregunta guardada' : 'preguntas guardadas'}` }
+  ];
 
   return (
     <div className="analytics-view" id="analytics-view">
-      {/* Top Metrics Banner */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem', marginBottom: '2rem' }}>
-        <div className="stat-box" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', textAlign: 'left', padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <span className="stat-box-lbl">Simulacros Completados</span>
-            <Award size={22} color="var(--primary)" />
-          </div>
-          <div className="stat-box-val" style={{ color: 'var(--primary)', fontSize: '2.2rem' }}>
-            {totalExams}
-          </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Historial registrado</span>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">Progreso</span>
+          <h1 className="page-title">Tu avance en los simulacros</h1>
         </div>
+      </header>
 
-        <div className="stat-box" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', textAlign: 'left', padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <span className="stat-box-lbl">Nota Promedio (0-20)</span>
-            <TrendingUp size={22} color="var(--success)" />
+      <div className="tile-grid">
+        {tiles.map((t) => (
+          <div key={t.label} className="stat-box">
+            <div className="stat-box-lbl" style={{ marginTop: 0, marginBottom: '0.35rem' }}>{t.label}</div>
+            <div className="stat-box-val">{t.value}</div>
+            <div style={{ marginTop: '0.25rem', fontSize: '0.875rem', color: 'var(--text-muted)' }}>{t.note}</div>
           </div>
-          <div className="stat-box-val" style={{ color: 'var(--success)', fontSize: '2.2rem' }}>
-            {avgScore}
-          </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Escala vigesimal</span>
-        </div>
-
-        <div className="stat-box" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', textAlign: 'left', padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <span className="stat-box-lbl">Mejor Calificación</span>
-            <Sparkles size={22} color="#f59e0b" />
-          </div>
-          <div className="stat-box-val" style={{ color: '#f59e0b', fontSize: '2.2rem' }}>
-            {maxScore}
-          </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Puntaje pico</span>
-        </div>
-
-        <div className="stat-box" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', textAlign: 'left', padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <span className="stat-box-lbl">Preguntas en Observación</span>
-            <AlertCircle size={22} color="var(--danger)" />
-          </div>
-          <div className="stat-box-val" style={{ color: 'var(--danger)', fontSize: '2.2rem' }}>
-            {mistakesCount}
-          </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Banco de errores activo</span>
-        </div>
+        ))}
       </div>
 
-      {/* Recommendation Card */}
-      <div style={{ background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.1) 0%, rgba(16, 185, 129, 0.1) 100%)', border: '1px solid rgba(2, 132, 199, 0.3)', borderRadius: 'var(--radius-lg)', padding: '1.5rem', marginBottom: '2rem' }}>
-        <h3 style={{ fontSize: '1.15rem', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-          <Sparkles size={20} />
-          Estrategia Recomendada para el Examen SERUMS
-        </h3>
-        <p style={{ color: 'var(--text-main)', fontSize: '0.92rem', lineHeight: 1.6 }}>
-          El examen SERUMS del MINSA concentra más del <strong>50% del puntaje</strong> en <em>Salud Pública, Gestión en APS (MAIS/RIS/SISMED)</em> y <em>Normas Técnicas de Salud (Anemia 2024, Dengue, TBC, Materno)</em>. Realiza simulacros completos semanales con límite de tiempo de 2 horas para entrenar velocidad y gestión del estrés.
-        </p>
+      <div className="analytics-grid">
+        <section className="panel-card analytics-panel" aria-labelledby="dist-title">
+          <h2 id="dist-title" className="analytics-title">Cómo se repartió el {LATEST_EXAM.short}</h2>
+          <p className="analytics-sub">Preguntas por área del temario, de 100. Clasificación automática por tema.</p>
+          <div style={{ display: 'grid', gap: '0.85rem' }}>
+            {latestDistribution.map((row) => (
+              <div key={row.id} className="cat-progress-item">
+                <div className="cat-progress-labels">
+                  <span>{row.cat.shortName}</span>
+                  <span>{row.count}</span>
+                </div>
+                <div className="progress-bar-bg" aria-hidden="true">
+                  <div className="progress-bar-fill" style={{ width: `${(row.count / maxCount) * 100}%`, backgroundColor: row.cat.color }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel-card analytics-panel" aria-labelledby="trend-title">
+          <h2 id="trend-title" className="analytics-title">Últimas notas</h2>
+          <p className="analytics-sub">Cada barra es un simulacro terminado. La línea marca 11.</p>
+          {recent.length === 0 ? (
+            <div className="empty-note">
+              Aún no terminas un simulacro. Cuando lo hagas, tu nota aparecerá aquí.
+            </div>
+          ) : (
+            <div className="score-bars" role="img" aria-label={`Últimas ${recent.length} notas: ${recent.map((r) => r.score.toFixed(2)).join(', ')}`}>
+              <span className="score-bars-ref" style={{ bottom: `${(11 / 20) * 100}%` }} />
+              {recent.map((item, idx) => (
+                <div key={idx} className="score-bar-col">
+                  <span className="score-bar-val">{item.score.toFixed(1)}</span>
+                  <div
+                    className="score-bar"
+                    style={{
+                      height: `${Math.max(4, (item.score / 20) * 100)}%`,
+                      background: item.score >= 11 ? 'var(--success)' : 'var(--danger)'
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Exam History Table */}
-      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)', padding: '1.5rem' }}>
-        <h3 style={{ fontSize: '1.15rem', marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <BarChart3 size={20} color="var(--primary)" />
-          Historial de Simulacros Realizados
-        </h3>
-
+      <section className="panel-card analytics-panel" aria-labelledby="history-title">
+        <h2 id="history-title" className="analytics-title">Historial de simulacros</h2>
         {examHistory.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
-            Aún no has completado ningún simulacro oficial. ¡Inicia uno en la pestaña de Simulacro Oficial!
-          </div>
+          <div className="empty-note">Aquí verás la fecha, la nota y el tiempo de cada simulacro.</div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+            <table className="data-table">
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--border-medium)', textAlign: 'left', color: 'var(--text-secondary)' }}>
-                  <th style={{ padding: '0.75rem 1rem' }}>#</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Fecha</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Aciertos</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Porcentaje</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Nota (0-20)</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Tiempo</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Estado</th>
+                <tr>
+                  <th>#</th>
+                  <th>Fecha</th>
+                  <th>Aciertos</th>
+                  <th>Porcentaje</th>
+                  <th>Nota</th>
+                  <th>Tiempo</th>
+                  <th>Resultado</th>
                 </tr>
               </thead>
               <tbody>
-                {examHistory.map((item, idx) => {
+                {[...examHistory].reverse().map((item, idx) => {
                   const isPass = item.score >= 11;
-                  const dateStr = new Date(item.date).toLocaleString('es-PE', {
-                    dateStyle: 'short',
-                    timeStyle: 'short'
-                  });
-                  const mins = Math.floor(item.timeSpentSeconds / 60);
-                  const secs = item.timeSpentSeconds % 60;
-
+                  const dateStr = new Date(item.date).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' });
                   return (
-                    <tr key={idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                      <td style={{ padding: '0.75rem 1rem', color: 'var(--text-muted)' }}>{idx + 1}</td>
-                      <td style={{ padding: '0.75rem 1rem', fontWeight: 500 }}>{dateStr}</td>
-                      <td style={{ padding: '0.75rem 1rem' }}>{item.correctCount} / {item.totalQuestions}</td>
-                      <td style={{ padding: '0.75rem 1rem' }}>{item.percentage}%</td>
-                      <td style={{ padding: '0.75rem 1rem', fontWeight: 700, color: isPass ? 'var(--success)' : 'var(--danger)' }}>
-                        {item.score.toFixed(2)}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem', color: 'var(--text-secondary)' }}>
-                        {mins}m {secs}s
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem' }}>
-                        <span
-                          style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 700,
-                            padding: '0.2rem 0.6rem',
-                            borderRadius: 'var(--radius-full)',
-                            backgroundColor: isPass ? 'var(--success-bg)' : 'var(--danger-bg)',
-                            color: isPass ? 'var(--success)' : 'var(--danger)'
-                          }}
-                        >
-                          {isPass ? 'Aprobado' : 'Desaprobado'}
+                    <tr key={idx}>
+                      <td style={{ color: 'var(--text-muted)' }}>{examHistory.length - idx}</td>
+                      <td>{dateStr}</td>
+                      <td>{item.correctCount} de {item.totalQuestions}</td>
+                      <td>{item.percentage}%</td>
+                      <td style={{ fontWeight: 600, color: isPass ? 'var(--success)' : 'var(--danger)' }}>{item.score.toFixed(2)}</td>
+                      <td style={{ color: 'var(--text-secondary)' }}>{formatDuration(item.timeSpentSeconds)}</td>
+                      <td>
+                        <span className={`status-pill ${isPass ? 'is-pass' : 'is-fail'}`}>
+                          {isPass ? 'Aprobado' : 'Por debajo de 11'}
                         </span>
                       </td>
                     </tr>
@@ -144,7 +148,7 @@ export function AnalyticsDashboard({
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

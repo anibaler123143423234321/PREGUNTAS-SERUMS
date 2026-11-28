@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Pause, Play, CheckCircle, Flag, Award, RefreshCw } from 'lucide-react';
+import { Clock, Pause, Play, Flag, CheckCircle2, RefreshCw } from 'lucide-react';
 
 export function ExamHeader({
   formatTime,
@@ -13,76 +13,70 @@ export function ExamHeader({
   isReviewMode,
   onRestartExam
 }) {
-  const isTimeWarning = secondsLeft <= 900 && secondsLeft > 300; // < 15 min
-  const isTimeDanger = secondsLeft <= 300; // < 5 min
+  const isTimeWarning = secondsLeft <= 900 && secondsLeft > 300; // menos de 15 min
+  const isTimeDanger = secondsLeft <= 300; // menos de 5 min
 
   let timerClass = 'timer-box';
   if (isTimeDanger) timerClass += ' danger';
   else if (isTimeWarning) timerClass += ' warning';
 
-  const progressPercent = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
+  const progressPercent = totalQuestions > 0 ? Math.round((answeredCount / totalQuestions) * 100) : 0;
 
   return (
     <div className="exam-top-bar" id="exam-top-bar">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-        {/* Timer Box */}
+      <div className="exam-top-left">
         {!isReviewMode ? (
-          <div className={timerClass} title="Tiempo restante para el examen">
-            <Clock size={20} />
-            <span>{isPaused ? 'EN PAUSA' : formatTime()}</span>
-          </div>
+          <>
+            <div className={timerClass} title="Tiempo restante" role="timer" aria-live="off">
+              <Clock size={18} />
+              <span>{isPaused ? 'En pausa' : formatTime()}</span>
+            </div>
+            <button
+              id="btn-pause-exam"
+              type="button"
+              className="action-btn"
+              onClick={onTogglePause}
+              aria-label={isPaused ? 'Reanudar el cronómetro' : 'Pausar el cronómetro'}
+            >
+              {isPaused ? <Play size={16} /> : <Pause size={16} />}
+              <span className="hide-on-mobile">{isPaused ? 'Reanudar' : 'Pausar'}</span>
+            </button>
+          </>
         ) : (
-          <div className="timer-box" style={{ borderColor: 'var(--success)', color: 'var(--success)' }}>
-            <Award size={20} />
-            <span>MODO REVISIÓN</span>
+          <div className="timer-box review">
+            <CheckCircle2 size={18} />
+            <span>Revisión de respuestas</span>
           </div>
-        )}
-
-        {/* Pause/Resume Button */}
-        {!isReviewMode && (
-          <button
-            id="btn-pause-exam"
-            className="action-btn-sm"
-            onClick={onTogglePause}
-            style={{ color: 'var(--text-main)', borderColor: 'var(--border-medium)', background: 'var(--bg-surface)' }}
-          >
-            {isPaused ? <Play size={16} /> : <Pause size={16} />}
-            <span>{isPaused ? 'Reanudar' : 'Pausar'}</span>
-          </button>
         )}
       </div>
 
-      {/* Metrics */}
+      {!isReviewMode && (
+        <div className="exam-progress">
+          <div className="exam-progress-labels">
+            <span>Respondidas</span>
+            <strong>{answeredCount} de {totalQuestions}</strong>
+          </div>
+          <div className="progress-track" aria-hidden="true">
+            <div className="progress-fill" style={{ width: `${progressPercent}%` }} />
+          </div>
+        </div>
+      )}
+
       <div className="exam-metrics">
-        <div className="metric-pill">
-          <CheckCircle size={17} color="var(--primary)" />
-          <span>Respondidas:</span>
-          <strong>{answeredCount} / {totalQuestions}</strong>
-        </div>
-
-        <div className="metric-pill">
-          <Flag size={17} color="var(--flagged)" />
-          <span>Marcadas:</span>
+        <span className="metric-pill">
+          <Flag size={16} color="var(--flagged)" />
+          <span>Marcadas</span>
           <strong>{flaggedCount}</strong>
-        </div>
+        </span>
 
-        {/* Action button: Finish or Restart */}
         {!isReviewMode ? (
-          <button
-            id="btn-finish-exam"
-            className="btn-primary"
-            onClick={onFinishExam}
-          >
-            <span>Finalizar Examen</span>
+          <button id="btn-finish-exam" type="button" className="btn-primary" onClick={onFinishExam}>
+            Terminar<span className="hide-on-mobile">&nbsp;y ver nota</span>
           </button>
         ) : (
-          <button
-            id="btn-restart-exam"
-            className="btn-secondary"
-            onClick={onRestartExam}
-          >
+          <button id="btn-restart-exam" type="button" className="btn-secondary" onClick={onRestartExam}>
             <RefreshCw size={16} />
-            <span>Nuevo Intento</span>
+            <span>Nuevo intento</span>
           </button>
         )}
       </div>

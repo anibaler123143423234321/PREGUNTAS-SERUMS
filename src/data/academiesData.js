@@ -306,19 +306,19 @@ export const ACADEMIES_DATA = [
 
 export const SERUMS_STRATEGY_TIPS = [
   {
-    title: '1. Prioriza Salud Pública y Gestión Sanitaria (NTS)',
+    title: '1. Prioriza salud pública y gestión sanitaria (NTS)',
     desc: 'A diferencia del Residentado Médico (que es 80% clínica hospitalaria y cirugía), el Examen SERUMS evalúa fuertemente Atención Primaria, Categorización I-1 a I-4, RIS, Cadena de Frío, Notificación Epidemiológica y SISMED.'
   },
   {
-    title: '2. Estudia las Normas Técnicas MINSA Vigentes (2024-2026)',
+    title: '2. Estudia las normas técnicas vigentes del MINSA (2024-2026)',
     desc: 'El MINSA redacta las preguntas con base en sus propias NTS. Repasa obligatoriamente: NTS Anemia 213-MINSA 2024, NTS Tuberculosis 221-MINSA 2024, NTS Dengue y Código Rojo Obstétrico (Zuspan).'
   },
   {
-    title: '3. El 70% de tu tiempo debe ser Banqueo Activo',
+    title: '3. Dedica el 70% de tu tiempo a resolver preguntas',
     desc: 'No te limites a ver videoclases pasivas. El método más efectivo demostrado en el SERUMS es resolver preguntas, analizar los distractores y registrar los errores en un cuaderno de perlas clínicas.'
   },
   {
-    title: '4. Combina lo mejor: Academia Local + Manuales Visuales',
+    title: '4. Combina una academia local con manuales visuales',
     desc: 'La combinación más popular entre los mejores puntajes es: plataforma de banqueo peruano (VillaMedic o Dr. López o QxMedic) para el temario MINSA + manuales de apoyo visual (AMIR o CTO) para dudas fisiopatológicas.'
   }
 ];
@@ -335,7 +335,7 @@ export const OFFICIAL_RESOURCES = [
     desc: 'Boletines epidemiológicos semanales, salas situacionales de Dengue, Metaxénicas y alertas sanitarias nacionales.'
   },
   {
-    name: 'Portal Oficial SERUMS - MINSA',
+    name: 'Portal oficial del SERUMS (MINSA)',
     url: 'https://www.gob.pe/institucion/minsa/campa%C3%B1as/5496-proceso-serums',
     desc: 'Comunicados oficiales, cronograma de postulación, oferta de plazas remuneradas/equivalentes y temarios vigentes.'
   }
