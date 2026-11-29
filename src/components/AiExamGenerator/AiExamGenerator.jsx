@@ -12,7 +12,8 @@ import {
   subscribePrefetch,
   takePrefetched
 } from '../../services/aiPrefetch';
-import { SERUMS_PEARLS_BY_CATEGORY, HIGH_YIELD_TOPIC_PILLS } from '../../data/serumsPearls';
+import { SERUMS_PEARLS_BY_CATEGORY } from '../../data/serumsPearls';
+import { ALL_TOPIC_SUGGESTIONS } from '../../data/normasClave';
 import {
   saveAiQuestionToCloud,
   getActiveSupabaseCredentials,
@@ -30,6 +31,9 @@ import { useCareer } from '../../context/CareerContext';
 // Áreas generales que aplican a todas las carreras (las demás son clínicas de Medicina)
 const SHARED_CATEGORY_IDS = ['all', 'salud_publica', 'gestion_aps', 'etica_legal'];
 
+// Última orden de "Generar caso con IA" ya atendida (sobrevive al desmontar la pestaña)
+let lastHandledAutoStart = 0;
+
 const DIFFICULTY_OPTIONS = [
   { id: 'standard', label: 'Estándar MINSA', short: 'Estándar', icon: Target },
   { id: 'high', label: 'Alta rentabilidad', short: 'Alta rentabilidad', icon: Flame },
@@ -41,7 +45,8 @@ export function AiExamGenerator({
   onSaveQuestionToBank,
   savedQuestions,
   onToggleSave,
-  fontSize
+  fontSize,
+  autoStart = 0
 }) {
   const career = useCareer();
   const isMedicine = career.id === 'medicina';
@@ -79,7 +84,8 @@ export function AiExamGenerator({
     [isMedicine]
   );
   const activeCategory = visibleCategories.some((c) => c.id === singleCategory) ? singleCategory : 'all';
-  const topicPills = isMedicine ? HIGH_YIELD_TOPIC_PILLS.slice(0, 6) : career.topics;
+  // Medicina: primero las normas con más peso en los exámenes 2026 y luego todo el temario (data/normasClave.js)
+  const topicPills = isMedicine ? ALL_TOPIC_SUGGESTIONS : career.topics;
 
   // Reiniciar historial de preguntas IA
   const handleClearAiSession = () => {
@@ -235,6 +241,14 @@ export function AiExamGenerator({
       setIsLoadingSingle(false);
     }
   };
+
+  // "Generar caso con IA" desde el inicio: generar una vez al abrir (cada clic trae una marca nueva)
+  useEffect(() => {
+    if (!autoStart || autoStart === lastHandledAutoStart) return;
+    lastHandledAutoStart = autoStart;
+    handleGenerateNextQuestion();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   // Mientras se lee la última pregunta, preparar UNA más con las mismas opciones.
   // No se reintenta sola tras un error: espera a la próxima pregunta o a un cambio de opciones.

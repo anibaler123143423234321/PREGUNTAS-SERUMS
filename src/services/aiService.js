@@ -3,6 +3,12 @@ import { SERUMS_RANDOM_TOPIC_SEEDS, getRandomPeruLocation } from '../data/serums
 import { CAREERS } from '../data/careers';
 import { getSupabaseClient } from './supabaseClient';
 import { sanitizeInput } from '../utils/securitySanitizer';
+import { buildNormContext, findNormTopic, pickTrendingTopic, TEMARIO_TOPICS } from '../data/normasClave';
+
+// Sin tema escrito, la mitad de las preguntas sale de las normas con más peso en el examen reciente
+// y la otra mitad de todo el temario, para que no se repitan siempre los mismos temas
+const TREND_TOPIC_SHARE = 0.5;
+const TEMARIO_TOPIC_SEEDS = [...SERUMS_RANDOM_TOPIC_SEEDS, ...TEMARIO_TOPICS.map((t) => t.topic)];
 
 // Configuración de IA en .env (ver .env.example). VITE_AI_BASE_URL + VITE_AI_API_KEY + VITE_AI_MODEL
 // sirven para cualquier API compatible con OpenAI (Groq, OpenRouter, Together…). Se siguen aceptando
@@ -56,6 +62,17 @@ export function detectAiProvider(apiKey = '') {
  * 2. Comillas no escapadas o comas sobrantes al final
  * 3. Extractor regex de emergencia si falla el parseo estandar
  */
+// Explicación escrita a medias (respuesta cortada por el límite de tokens): se conserva lo legible
+function rescueTruncatedExplanation(text) {
+  const m = String(text || '').match(/"explanation"\s*:\s*"([\s\S]*)$/);
+  if (!m) return '';
+  const partial = m[1]
+    .split(/"\s*,\s*"(?:pearl|references|whyThisQuestion|category)"/)[0]
+    .replace(/["}\s\\]+$/, '');
+  if (partial.length < 40) return '';
+  return `${partial.replace(/\\n/g, '\n').replace(/\\"/g, '"')}…`;
+}
+
 function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
   if (!rawContent || typeof rawContent !== 'string') {
     throw new Error('La IA devolvió una respuesta vacía.');
@@ -73,6 +90,9 @@ function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
   // Encontrar la primera { y la ultima }
   const firstBrace = text.indexOf('{');
   const lastBrace = text.lastIndexOf('}');
+  // Si la IA llegó a su límite de tokens, la explicación queda a medias DESPUÉS de la última }: se rescata
+  const truncatedExp = rescueTruncatedExplanation(firstBrace !== -1 ? text.slice(firstBrace) : text);
+  const withRescue = (parsed) => (parsed.explanation || !truncatedExp ? parsed : { ...parsed, explanation: truncatedExp });
   if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
     text = text.substring(firstBrace, lastBrace + 1);
   }
@@ -81,7 +101,7 @@ function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
   try {
     const parsed = JSON.parse(text);
     if (parsed && parsed.question && parsed.options) {
-      return sanitizeParsedObject(parsed, defaultCategory);
+      return sanitizeParsedObject(withRescue(parsed), defaultCategory);
     }
   } catch (e1) {
     // Continuar a auto-reparacion
@@ -104,7 +124,7 @@ function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
   try {
     const parsed = JSON.parse(repaired);
     if (parsed && parsed.question) {
-      return sanitizeParsedObject(parsed, defaultCategory);
+      return sanitizeParsedObject(withRescue(parsed), defaultCategory);
     }
   } catch (e2) {
     // Continuar a extraccion por expresiones regulares
@@ -123,7 +143,7 @@ function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
   const optD = extractField(/"D"\s*:\s*"([^"]+)"/);
   const ans = extractField(/"correctAnswer"\s*:\s*"([A-D])"/);
   const why = extractField(/"whyThisQuestion"\s*:\s*"([^"]+)"/);
-  const exp = extractField(/"explanation"\s*:\s*"([\s\S]*?)"(?=\s*,\s*"(?:pearl|references)")/) || extractField(/"explanation"\s*:\s*"([^"]+)"/);
+  const exp = extractField(/"explanation"\s*:\s*"([\s\S]*?)"(?=\s*,\s*"(?:pearl|references|whyThisQuestion|category)")/) || extractField(/"explanation"\s*:\s*"([^"]+)"/) || truncatedExp;
   const pearl = extractField(/"pearl"\s*:\s*"([^"]+)"/);
   const ref = extractField(/"references"\s*:\s*"([^"]+)"/);
 
@@ -450,9 +470,21 @@ export async function generateSingleQuestion({
   const isMedicine = career.id === 'medicina';
   const cleanTopic = sanitizeInput(topic || '', { maxLength: 120 });
 
+  // Norma del tema: la que corresponde a lo escrito o, sin tema, una de las más preguntadas en 2026
+  let normTopic = null;
+  if (isMedicine) {
+    if (cleanTopic) {
+      normTopic = findNormTopic(cleanTopic);
+    } else if (Math.random() < TREND_TOPIC_SHARE) {
+      normTopic = pickTrendingTopic(category);
+    }
+  }
+
   let promptTopic = '';
   if (cleanTopic) {
     promptTopic = `específicamente sobre el tema: "${cleanTopic}"`;
+  } else if (normTopic) {
+    promptTopic = `sobre un tema de alta frecuencia en los exámenes SERUMS recientes: "${normTopic.topic}"`;
   } else if (category && category !== 'all' && AI_PROMPTS.categoryTopics[category]) {
     promptTopic = `obligatoriamente sobre el bloque oficial: "${AI_PROMPTS.categoryTopics[category]}"`;
     if (!isMedicine) {
@@ -463,7 +495,7 @@ export async function generateSingleQuestion({
     promptTopic = `centrado en un tema de alto rendimiento para ${career.name}: "${randomTopic.topic}"`;
   } else {
     // Seleccionar semilla aleatoria para garantizar maxima variedad tematica entre generaciones consecutivas
-    const randomSeed = SERUMS_RANDOM_TOPIC_SEEDS[Math.floor(Math.random() * SERUMS_RANDOM_TOPIC_SEEDS.length)];
+    const randomSeed = TEMARIO_TOPIC_SEEDS[Math.floor(Math.random() * TEMARIO_TOPIC_SEEDS.length)];
     promptTopic = `centrado en una situación clínica o normativa de alto rendimiento: "${randomSeed}"`;
   }
 
@@ -475,12 +507,13 @@ export async function generateSingleQuestion({
   const examName = isMedicine
     ? 'pregunta clínica oficial de alta dificultad para el Examen Nacional SERUMS de Medicina del Perú 2026-II'
     : `pregunta de alta dificultad para la Evaluación SERUMS de ${career.name} del Perú, dirigida a un(a) ${career.role}`;
+  const normContext = buildNormContext(normTopic);
   const userPrompt = `Formula 1 ${examName}.
 ${locationInstruction}
 ${promptTopic}
-(Nivel de complejidad: ${difficulty} - ${difficultyDesc}).
-REGLA CRÍTICA: En el campo "explanation" debes incluir OBLIGATORIAMENTE la JUSTIFICACIÓN DETALLADA de la respuesta correcta Y el DESCARTE TÉCNICO DE CADA DISTRACTOR (prohibido respuestas cortas).
-Genera DIRECTAMENTE el JSON completo con todas sus claves (question, options con A, B, C, D, correctAnswer, category, whyThisQuestion, explanation, pearl, references).`;
+(Nivel de complejidad: ${difficulty} - ${difficultyDesc}).${normContext ? `\n\n${normContext}\nEn "references" cita: ${normTopic.norma}.\n` : ''}
+REGLA CRÍTICA: "explanation" es obligatorio: justificación de la clave y una línea de descarte por cada distractor, respetando la extensión máxima (la respuesta completa debe caber en 900 tokens).
+Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, options (A, B, C, D), correctAnswer, explanation, pearl, references, whyThisQuestion, category.`;
 
   const rawContent = await requestCompletion({ systemPrompt, userPrompt, apiKey, maxTokens: 2000, json: true, signal });
 

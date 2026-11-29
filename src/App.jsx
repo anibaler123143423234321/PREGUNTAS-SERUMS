@@ -44,6 +44,7 @@ export function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [customAiExam, setCustomAiExam] = useState(null);
+  const [aiAutoStart, setAiAutoStart] = useState(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // La app está enfocada en Medicina Humana: banco oficial y prompts de IA de medicina
@@ -217,6 +218,17 @@ export function App() {
     goToTab('exam');
   };
 
+  // Desde el inicio: abrir el Generador IA con el tema propuesto y empezar a generar
+  const handleGenerateWithAi = (topic) => {
+    try {
+      localStorage.setItem('serums_ai_topic', JSON.stringify(topic || ''));
+    } catch {
+      // sin almacenamiento local: el generador abre con su tema anterior
+    }
+    setAiAutoStart(Date.now());
+    goToTab('ai');
+  };
+
   return (
     <CareerContext.Provider value={career}>
     <div className="app-container">
@@ -249,7 +261,7 @@ export function App() {
         onOpenDocs={() => setIsDocsOpen(true)}
       />
 
-      <main id="contenido" className={`content-wrapper ${activeTab === 'ai' ? 'is-fit' : ''}`}>
+      <main id="contenido" className={`content-wrapper ${activeTab === 'ai' || activeTab === 'home' ? 'is-fit' : ''}`}>
         {/* El simulacro queda montado al cambiar de módulo: no se pierden respuestas ni el cronómetro */}
         <div className="view-enter" hidden={activeTab !== 'exam'}>
           <ExamSimulator
@@ -278,6 +290,7 @@ export function App() {
                 bankCount={careerQuestions.length}
                 onGoToTab={goToTab}
                 onStartOfficialExam={handleStartOfficialExam}
+                onGenerateWithAi={handleGenerateWithAi}
               />
             )}
 
@@ -300,6 +313,7 @@ export function App() {
                 savedQuestions={savedQuestions}
                 onToggleSave={handleToggleSave}
                 fontSize={fontSize}
+                autoStart={aiAutoStart}
               />
             )}
 
@@ -346,6 +360,11 @@ export function App() {
           </div>
         )}
       </main>
+
+      <footer className="app-footer">
+        <span>© {new Date().getFullYear()} CODESOFT SERUMS</span>
+        <span>Elaborado por <strong>Dagner Aníbal Chumán Lluen</strong>, Ingeniero de Sistemas Full Stack</span>
+      </footer>
 
       <DocsModal
         isOpen={isDocsOpen}

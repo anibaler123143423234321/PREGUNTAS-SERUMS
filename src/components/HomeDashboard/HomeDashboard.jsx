@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Play,
   ArrowRight,
@@ -12,11 +12,13 @@ import {
   Lightbulb,
   Bookmark,
   CheckCircle2,
-  Target
+  Target,
+  Shuffle
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
 import { SERUMS_PEARLS_BY_CATEGORY } from '../../data/serumsPearls';
+import { pickTopicProposals } from '../../data/normasClave';
 
 const PASS_SCORE = 11;
 const OFFICIAL_EXAMS = EXAM_YEARS.filter((y) => !y.isCloud && y.id !== 'all');
@@ -48,12 +50,15 @@ function formatRelativeDay(iso) {
   return then.toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
 }
 
+function dayNumber(date) {
+  return Math.floor(new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() / 86400000);
+}
+
 // La perla cambia una vez al día, igual para todos
 function getPearlOfTheDay(date) {
   const pearls = SERUMS_PEARLS_BY_CATEGORY.all || [];
   if (pearls.length === 0) return null;
-  const dayIndex = Math.floor(new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() / 86400000);
-  const text = pearls[dayIndex % pearls.length];
+  const text = pearls[dayNumber(date) % pearls.length];
   const sep = text.indexOf(':');
   if (sep > 0 && sep < 70) {
     return { title: text.slice(0, sep).trim(), body: text.slice(sep + 1).trim() };
@@ -67,7 +72,8 @@ export function HomeDashboard({
   savedCount = 0,
   bankCount = 0,
   onGoToTab,
-  onStartOfficialExam
+  onStartOfficialExam,
+  onGenerateWithAi
 }) {
   const { user } = useAuth();
   const now = useMemo(() => new Date(), []);
@@ -75,6 +81,9 @@ export function HomeDashboard({
   const greeting = getGreeting(now);
   const rawDate = now.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
   const todayLabel = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
+
+  // Propuestas de la IA: 3 temas distintos al azar en cada visita, mezclando normas y todo el temario
+  const [proposals, setProposals] = useState(() => pickTopicProposals(3));
 
   const stats = useMemo(() => {
     const total = examHistory.length;
@@ -106,57 +115,22 @@ export function HomeDashboard({
   const mistakesCount = mistakes.length;
 
   const statusLine = stats.last
-    ? `Tu último simulacro fue ${formatRelativeDay(stats.last.date)}: ${Number(stats.last.score).toFixed(2)} de 20. ${
-        Number(stats.last.score) >= PASS_SCORE
-          ? 'Mantén el ritmo y apunta a superar tu mejor nota.'
-          : 'Repasa tus errores y vuelve a intentarlo: la referencia es 11.'
-      }`
-    : `Empieza con el ${LATEST_EXAM.name} para medir tu punto de partida. Son 100 preguntas en 120 minutos, como el examen real.`;
+    ? `Tu último simulacro fue ${formatRelativeDay(stats.last.date)}: ${Number(stats.last.score).toFixed(2)} de 20. Sigue con casos nuevos creados por la IA.`
+    : 'La IA crea casos nuevos en cada sesión, a partir de las normas del MINSA y de lo que más viene en el examen.';
 
   const modules = [
-    {
-      id: 'tutor',
-      title: 'Modo tutor',
-      desc: 'Responde con la explicación al instante.',
-      meta: `${bankCount} preguntas oficiales`,
-      icon: BookOpen
-    },
+    { id: 'ai', title: 'Generador IA', meta: 'Casos inéditos', icon: Sparkles, isAi: true },
+    { id: 'tutor', title: 'Modo tutor', meta: `${bankCount} oficiales`, icon: BookOpen },
     {
       id: 'mistakes',
       title: 'Banco de errores',
-      desc: 'Vuelve sobre lo que fallaste.',
-      meta: mistakesCount > 0 ? `${mistakesCount} por repasar` : 'Sin errores pendientes',
+      meta: mistakesCount > 0 ? `${mistakesCount} por repasar` : 'Sin pendientes',
       icon: AlertTriangle,
       tone: mistakesCount > 0 ? 'danger' : null
     },
-    {
-      id: 'ai',
-      title: 'Generador IA',
-      desc: 'Casos nuevos sobre el tema que elijas.',
-      meta: 'Preguntas inéditas',
-      icon: Sparkles
-    },
-    {
-      id: 'flashcards',
-      title: 'Flashcards',
-      desc: 'Memoriza normas técnicas y datos clave.',
-      meta: 'Repaso rápido',
-      icon: Layers
-    },
-    {
-      id: 'search',
-      title: 'Buscador',
-      desc: 'Encuentra cualquier pregunta por tema.',
-      meta: `${bankCount} en el banco`,
-      icon: Search
-    },
-    {
-      id: 'academies',
-      title: 'Academias',
-      desc: 'Compara las academias de preparación.',
-      meta: 'Ranking',
-      icon: Award
-    }
+    { id: 'flashcards', title: 'Flashcards', meta: 'Repaso rápido', icon: Layers },
+    { id: 'search', title: 'Buscador', meta: `${bankCount} en el banco`, icon: Search },
+    { id: 'academies', title: 'Academias', meta: 'Ranking', icon: Award }
   ];
 
   const scorePct = (value) => `${Math.min(100, Math.max(0, (value / 20) * 100))}%`;
@@ -165,33 +139,63 @@ export function HomeDashboard({
     <div className="home-view" id="home-dashboard">
       <section className="home-hero" aria-labelledby="home-greeting">
         <div className="home-hero-main panel-card">
-          <span className="eyebrow">{todayLabel}</span>
-          <h1 id="home-greeting" className="home-greeting">
-            {greeting}{firstName ? `, ${firstName}` : ''}
-          </h1>
-          <p className="home-lead">{statusLine}</p>
+          <img className="home-hero-img" src="/img/portada-ia.jpg" alt="" aria-hidden="true" width="1376" height="768" />
 
-          <div className="home-hero-actions">
-            <button
-              type="button"
-              id="btn-home-start-exam"
-              className="btn-primary"
-              onClick={() => onStartOfficialExam(LATEST_EXAM.id)}
-            >
-              <Play size={17} />
-              <span>{stats.total > 0 ? 'Nuevo simulacro' : `Hacer el ${LATEST_EXAM.short}`}</span>
-            </button>
-            {mistakesCount > 0 ? (
-              <button type="button" className="btn-secondary" onClick={() => onGoToTab('mistakes')}>
-                <AlertTriangle size={17} />
-                <span>Repasar {mistakesCount} {mistakesCount === 1 ? 'error' : 'errores'}</span>
+          <div className="home-hero-content">
+            <span className="eyebrow">{todayLabel}</span>
+            <h1 id="home-greeting" className="home-greeting">
+              {greeting}{firstName ? `, ${firstName}` : ''}
+            </h1>
+            <p className="home-lead">{statusLine}</p>
+
+            <div className="home-ai-pick" aria-label="Temas que te propone la IA">
+              <span className="home-ai-pick-label">
+                <Sparkles size={15} />
+                La IA te propone:
+              </span>
+              {proposals.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className="home-ai-chip"
+                  onClick={() => onGenerateWithAi(p.topic)}
+                  title={`Generar un caso de ${p.label}`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="home-ai-shuffle"
+                onClick={() => setProposals(pickTopicProposals(3))}
+                aria-label="Ver otros temas"
+                title="Ver otros temas"
+              >
+                <Shuffle size={14} />
               </button>
-            ) : (
-              <button type="button" className="btn-secondary" onClick={() => onGoToTab('tutor')}>
-                <BookOpen size={17} />
-                <span>Estudiar en modo tutor</span>
+            </div>
+
+            <div className="home-hero-actions">
+              <button
+                type="button"
+                id="btn-home-generate-ai"
+                className="btn-primary home-ai-btn"
+                onClick={() => onGenerateWithAi('')}
+                title="La IA elige un tema de todas las normas y del temario SERUMS"
+              >
+                <Sparkles size={17} />
+                <span>Generar caso con IA</span>
               </button>
-            )}
+              <button
+                type="button"
+                id="btn-home-start-exam"
+                className="btn-secondary"
+                onClick={() => onStartOfficialExam(LATEST_EXAM.id)}
+              >
+                <Play size={16} />
+                <span>Simulacro {LATEST_EXAM.short}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -207,7 +211,7 @@ export function HomeDashboard({
 
           {stats.total === 0 ? (
             <div className="home-score-empty">
-              <Target size={22} aria-hidden="true" />
+              <Target size={20} aria-hidden="true" />
               <p>Aún no tienes simulacros. Tu nota promedio y tu mejor nota aparecerán aquí.</p>
             </div>
           ) : (
@@ -265,29 +269,29 @@ export function HomeDashboard({
 
       <section className="home-kpis" aria-label="Resumen">
         <div className="home-kpi">
-          <span className="home-kpi-icon"><CheckCircle2 size={18} /></span>
+          <span className="home-kpi-icon"><CheckCircle2 size={17} /></span>
           <span className="home-kpi-val">{stats.total}</span>
           <span className="home-kpi-lbl">{stats.total === 1 ? 'Simulacro terminado' : 'Simulacros terminados'}</span>
         </div>
         <div className="home-kpi">
-          <span className="home-kpi-icon"><BarChart3 size={18} /></span>
+          <span className="home-kpi-icon"><BarChart3 size={17} /></span>
           <span className="home-kpi-val">{stats.answered}</span>
           <span className="home-kpi-lbl">Preguntas en simulacros</span>
         </div>
         <button type="button" className="home-kpi is-button" onClick={() => onGoToTab('mistakes')}>
-          <span className={`home-kpi-icon ${mistakesCount > 0 ? 'is-danger' : ''}`}><AlertTriangle size={18} /></span>
+          <span className={`home-kpi-icon ${mistakesCount > 0 ? 'is-danger' : ''}`}><AlertTriangle size={17} /></span>
           <span className="home-kpi-val">{mistakesCount}</span>
           <span className="home-kpi-lbl">Errores por repasar</span>
         </button>
         <div className="home-kpi">
-          <span className="home-kpi-icon"><Bookmark size={18} /></span>
+          <span className="home-kpi-icon"><Bookmark size={17} /></span>
           <span className="home-kpi-val">{savedCount}</span>
           <span className="home-kpi-lbl">{savedCount === 1 ? 'Pregunta guardada' : 'Preguntas guardadas'}</span>
         </div>
       </section>
 
-      <div className="home-columns">
-        <section aria-labelledby="home-modules-title">
+      <div className="home-grid">
+        <section className="home-block" aria-labelledby="home-modules-title">
           <h2 id="home-modules-title" className="home-section-title">Sigue estudiando</h2>
           <div className="home-modules">
             {modules.map((m) => {
@@ -296,21 +300,42 @@ export function HomeDashboard({
                 <button
                   key={m.id}
                   type="button"
-                  className="home-module panel-card"
+                  className={`home-module panel-card ${m.isAi ? 'is-ai' : ''}`}
                   onClick={() => onGoToTab(m.id)}
                 >
                   <span className={`home-module-icon ${m.tone === 'danger' ? 'is-danger' : ''}`}>
-                    <Icon size={20} />
+                    <Icon size={18} />
                   </span>
                   <span className="home-module-text">
-                    <span className="home-module-title">{m.title}</span>
-                    <span className="home-module-desc">{m.desc}</span>
+                    <span className="home-module-title">
+                      {m.title}
+                      {m.isAi && <span className="home-ai-badge">IA</span>}
+                    </span>
                     <span className={`home-module-meta ${m.tone === 'danger' ? 'is-danger' : ''}`}>{m.meta}</span>
                   </span>
-                  <ArrowRight size={16} className="home-module-arrow" aria-hidden="true" />
+                  <ArrowRight size={15} className="home-module-arrow" aria-hidden="true" />
                 </button>
               );
             })}
+          </div>
+        </section>
+
+        <section className="home-block" aria-labelledby="home-exams-title">
+          <h2 id="home-exams-title" className="home-section-title">Exámenes oficiales</h2>
+          <div className="home-exams panel-card">
+            {OFFICIAL_EXAMS.map((exam) => (
+              <button
+                key={exam.id}
+                type="button"
+                className={`home-exam ${exam.latest ? 'is-latest' : ''}`}
+                onClick={() => onStartOfficialExam(exam.id)}
+              >
+                <span className="home-exam-name">{exam.short}</span>
+                {exam.latest && <span className="latest-badge">Último</span>}
+                <span className="home-exam-meta">{exam.count} preguntas</span>
+                <ArrowRight size={15} className="home-exam-arrow" aria-hidden="true" />
+              </button>
+            ))}
           </div>
         </section>
 
@@ -319,7 +344,7 @@ export function HomeDashboard({
             <h2 id="home-weak-title" className="home-card-title">Áreas a reforzar</h2>
             {weakAreas.length === 0 ? (
               <p className="home-card-empty">
-                Cuando falles preguntas en un simulacro, aquí verás las áreas que más te cuestan.
+                Cuando falles preguntas, aquí verás las áreas que más te cuestan.
               </p>
             ) : (
               <ul className="home-weak-list">
@@ -341,41 +366,15 @@ export function HomeDashboard({
           {pearl && (
             <section className="panel-card home-card home-pearl" aria-labelledby="home-pearl-title">
               <div className="home-pearl-head">
-                <Lightbulb size={18} aria-hidden="true" />
+                <Lightbulb size={17} aria-hidden="true" />
                 <h2 id="home-pearl-title" className="home-card-title">Perla del día</h2>
               </div>
               <p className="home-pearl-title">{pearl.title}</p>
-              <p className="home-pearl-body">{pearl.body}</p>
+              <p className="home-pearl-body" title={pearl.body}>{pearl.body}</p>
             </section>
           )}
         </div>
       </div>
-
-      <section aria-labelledby="home-exams-title">
-        <div className="home-section-head">
-          <h2 id="home-exams-title" className="home-section-title">Exámenes oficiales</h2>
-          <span className="home-section-note">Cuadernillos del MINSA con su clave · 100 preguntas cada uno</span>
-        </div>
-        <div className="home-exams">
-          {OFFICIAL_EXAMS.map((exam) => (
-            <button
-              key={exam.id}
-              type="button"
-              className={`home-exam panel-card ${exam.latest ? 'is-latest' : ''}`}
-              onClick={() => onStartOfficialExam(exam.id)}
-            >
-              <span className="home-exam-top">
-                <span className="home-exam-name">{exam.short}</span>
-                {exam.latest && <span className="latest-badge">Último</span>}
-              </span>
-              <span className="home-exam-meta">{exam.count} preguntas</span>
-              <span className="home-exam-cta">
-                Practicar <ArrowRight size={14} />
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

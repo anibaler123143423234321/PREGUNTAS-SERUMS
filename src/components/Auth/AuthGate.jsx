@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Stethoscope, Mail, Lock, User, ArrowRight, CheckCircle2, AlertCircle, Eye, EyeOff, Clock, BookOpen, RotateCcw } from 'lucide-react';
+import { Stethoscope, Mail, Lock, User, ArrowRight, CheckCircle2, AlertCircle, Eye, EyeOff, Clock, RotateCcw, Sparkles, ShieldCheck, TrendingUp } from 'lucide-react';
+import { TREND_TOPIC_SUGGESTIONS } from '../../data/normasClave';
 import { useAuth } from '../../hooks/useAuth';
 import { sanitizeInput, isValidEmail } from '../../utils/securitySanitizer';
 import { PulseRadarLoader } from '../Common/AnimatedIcons';
@@ -69,47 +70,77 @@ export function AuthGate() {
 
   const previewQuestion = QUESTIONS_DATA.find((q) => q.id === '2026-II-M-2') || QUESTIONS_DATA[0];
 
+  // Temas con más peso en los exámenes recientes (los mismos que prioriza el generador)
+  const trendTopics = TREND_TOPIC_SUGGESTIONS.slice(0, 3);
+
   return (
     <div className="auth-page">
-      <header className="auth-topbar">
-        <div className="brand-section">
-          <div className="brand-logo" aria-hidden="true">
-            <Stethoscope size={20} strokeWidth={2.25} />
-          </div>
-          <div className="brand-title-row">
-            <span className="brand-name">CODESOFT</span>
-            <span className="brand-badge">SERUMS</span>
-          </div>
-        </div>
-        <span className="auth-topbar-note hide-on-mobile">Medicina Humana · Perú</span>
-      </header>
-
       <main>
-        <section className="auth-hero" aria-labelledby="auth-title">
-          <div className="auth-copy" data-enter>
-            <span className="auth-kicker">Incluye el examen 2026-II</span>
-            <h1 id="auth-title" className="auth-title">
-              Simulador del examen SERUMS de Medicina
-            </h1>
-            <p className="auth-lead">
-              Practica con los cuadernillos oficiales del MINSA: cada pregunta con su clave, cronómetro de 120 minutos y nota de 0 a 20 al terminar.
-            </p>
-            <dl className="auth-facts">
-              <div className="auth-fact">
-                <dt className="visually-hidden">Preguntas</dt>
-                <dd><strong>500</strong><span>preguntas oficiales con clave</span></dd>
+        <section className="auth-split" aria-labelledby="auth-title">
+          {/* Portada: imagen generada para la app y el mensaje de IA generativa */}
+          <div className="auth-visual">
+            <img
+              className="auth-visual-img"
+              src="/img/portada-ia.jpg"
+              alt="Médica peruana en un puesto de salud andino revisando en su tablet una pregunta creada con inteligencia artificial"
+              width="1376"
+              height="768"
+              fetchPriority="high"
+            />
+
+            <div className="auth-visual-top">
+              <div className="brand-section">
+                <div className="brand-logo" aria-hidden="true">
+                  <Stethoscope size={20} strokeWidth={2.25} />
+                </div>
+                <div className="brand-title-row">
+                  <span className="brand-name">CODESOFT</span>
+                  <span className="brand-badge">SERUMS</span>
+                </div>
               </div>
-              <div className="auth-fact">
-                <dt className="visually-hidden">Procesos</dt>
-                <dd><strong>5</strong><span>exámenes, del 2024-II al 2026-II</span></dd>
+              <span className="auth-visual-note hide-on-mobile">Medicina Humana · Perú</span>
+            </div>
+
+            <div className="auth-copy" data-enter>
+              <span className="auth-kicker">
+                <Sparkles size={15} />
+                IA generativa · examen 2026-II
+              </span>
+              <h1 id="auth-title" className="auth-title">
+                Practica el SERUMS con preguntas que crea la IA
+              </h1>
+              <p className="auth-lead">
+                Casos clínicos nuevos en cada sesión, escritos con inteligencia artificial a partir de las normas técnicas del MINSA y de lo que más viene en los exámenes recientes. Cada uno con la justificación de la clave y el porqué de cada distractor.
+              </p>
+
+              <div className="auth-trend" aria-label="Temas en tendencia que prioriza la IA">
+                <span className="auth-trend-label">
+                  <TrendingUp size={15} />
+                  En tendencia
+                </span>
+                {trendTopics.map((t) => (
+                  <span key={t.label} className="auth-trend-chip">{t.label}</span>
+                ))}
               </div>
-              <div className="auth-fact">
-                <dt className="visually-hidden">Tiempo</dt>
-                <dd><strong>120</strong><span>minutos, como el examen real</span></dd>
-              </div>
-            </dl>
+
+              <dl className="auth-facts">
+                <div className="auth-fact">
+                  <dt className="visually-hidden">Generador</dt>
+                  <dd><strong>IA</strong><span>casos inéditos por área o tema</span></dd>
+                </div>
+                <div className="auth-fact">
+                  <dt className="visually-hidden">Preguntas oficiales</dt>
+                  <dd><strong>500</strong><span>preguntas oficiales con clave</span></dd>
+                </div>
+                <div className="auth-fact">
+                  <dt className="visually-hidden">Normas</dt>
+                  <dd><strong>9</strong><span>normas y temas que más vienen</span></dd>
+                </div>
+              </dl>
+            </div>
           </div>
 
+          <div className="auth-panel">
           <div className="auth-card" data-enter-card>
             <h2>{authMode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}</h2>
             <p className="auth-card-sub">
@@ -239,30 +270,36 @@ export function AuthGate() {
                 {authMode === 'login' ? 'Crea una gratis' : 'Inicia sesión'}
               </button>
             </p>
+
+            <p className="auth-trust">
+              <ShieldCheck size={15} />
+              <span>Basado en las Normas Técnicas de Salud del MINSA. La IA puede equivocarse: cada caso cita su norma para que la contrastes.</span>
+            </p>
+          </div>
           </div>
         </section>
 
         <section className="auth-section" aria-labelledby="auth-preview-title">
           <div className="auth-section-copy">
             <h2 id="auth-preview-title" className="auth-section-title">
-              Las preguntas del examen real, con su clave.
+              La IA para practicar, el examen real para medirte.
             </h2>
             <p className="auth-lead" style={{ fontSize: '1.0625rem' }}>
-              Cada pregunta muestra su área del temario y la página del cuadernillo. Al responder ves la clave oficial al instante.
+              Genera casos nuevos del tema que te cueste y, cuando estés listo, resuelve los cuadernillos oficiales con su clave.
             </p>
             <ul className="feature-rows">
+              <li>
+                <Sparkles size={20} />
+                <div>
+                  <strong>Generador IA por norma y área</strong>
+                  <span>Elige dengue, anemia, vacunas o cualquier tema y recibe un caso inédito con su justificación.</span>
+                </div>
+              </li>
               <li>
                 <Clock size={20} />
                 <div>
                   <strong>Simulacro con cronómetro</strong>
-                  <span>Las 100 preguntas en 120 minutos, con nota de 0 a 20.</span>
-                </div>
-              </li>
-              <li>
-                <BookOpen size={20} />
-                <div>
-                  <strong>Modo tutor por áreas</strong>
-                  <span>Filtra por salud pública, pediatría, gestión y más.</span>
+                  <span>Los 5 exámenes oficiales: 100 preguntas en 120 minutos y nota de 0 a 20.</span>
                 </div>
               </li>
               <li>
@@ -317,6 +354,9 @@ export function AuthGate() {
       <footer className="auth-footer">
         <span>CODESOFT SERUMS · plataforma independiente, no afiliada al MINSA.</span>
         <span>Cuadernillos oficiales de Medicina Humana, procesos 2024-II a 2026-II.</span>
+        <span className="auth-footer-credit">
+          © {new Date().getFullYear()} · Elaborado por <strong>Dagner Aníbal Chumán Lluen</strong>, Ingeniero de Sistemas Full Stack.
+        </span>
       </footer>
     </div>
   );
