@@ -235,30 +235,41 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
       </div>
     </div>
   ) : (
-    <form className="flash-ai-generator" onSubmit={handleGenerateCard}>
-      <label className="flash-ai-topic">
-        <span>Tema de la tarjeta</span>
+    <form className="tutor-filter-bar flash-filter-bar flash-ai-bar" onSubmit={handleGenerateCard}>
+      <div className="filter-row filter-row-field">
+        <label className="filter-row-label" htmlFor="flash-ai-topic">Tema</label>
         <input
+          id="flash-ai-topic"
           type="text"
+          className="filter-input"
           value={aiTopic}
           onChange={(event) => setAiTopic(event.target.value)}
           maxLength={120}
-          placeholder="Ej. manejo inicial de preeclampsia"
-          aria-label="Tema para generar una tarjeta de IA"
+          placeholder="Opcional. Ej. manejo inicial de preeclampsia"
         />
-      </label>
-      <label className="flash-ai-category">
-        <span>Área</span>
-        <select value={selectedCategory} onChange={(event) => handleCategoryChange(event.target.value)}>
-          {Object.values(CATEGORIES).map((category) => (
-            <option key={category.id} value={category.id}>{category.id === 'all' ? 'Todas las áreas' : category.shortName}</option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" className="btn-primary flash-ai-generate" disabled={isGenerating}>
-        {isGenerating ? <LoaderCircle size={17} className="spin" /> : <Sparkles size={17} />}
-        <span>{isGenerating ? 'Generando…' : 'Crear tarjeta'}</span>
-      </button>
+        <button type="submit" className="btn-primary filter-submit" disabled={isGenerating}>
+          {isGenerating ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
+          <span>{isGenerating ? 'Generando…' : 'Crear tarjeta'}</span>
+        </button>
+      </div>
+      <div className="filter-row" role="radiogroup" aria-label="Área de la tarjeta">
+        <span className="filter-row-label">Área</span>
+        {Object.values(CATEGORIES).map((category) => {
+          const isSelected = selectedCategory === category.id;
+          return (
+            <button
+              key={category.id}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              className={`chip ${isSelected ? 'is-active' : ''}`}
+              onClick={() => handleCategoryChange(category.id)}
+            >
+              {category.shortName}<span className="chip-count">{categoryCounts[category.id] || 0}</span>
+            </button>
+          );
+        })}
+      </div>
       {generationError && <p className="flash-ai-error" role="alert">{generationError}</p>}
     </form>
   );

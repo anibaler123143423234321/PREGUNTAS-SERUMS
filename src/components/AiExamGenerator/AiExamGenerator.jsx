@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Sparkles, Cpu, RefreshCw, Key, Layers, CheckCircle2, Bookmark, Zap, Lightbulb, Clock, Target, ShieldCheck, Flame, Play, Tag, Database, Cloud, Check, AlertCircle, FileText, Image, Trash2, X, Download, ChevronDown, Ellipsis } from 'lucide-react';
+import { Sparkles, Cpu, RefreshCw, Key, Layers, CheckCircle2, Bookmark, Zap, Lightbulb, Clock, Target, ShieldCheck, Flame, Play, Database, Cloud, Check, AlertCircle, FileText, Image, Trash2, X, Download, Ellipsis } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { CATEGORIES } from '../../data/categories';
 import { generateSingleQuestion, generateExamBatch, getAiProviderLabel, AI_KEY_STORAGE, DEFAULT_API_KEY, getAiActivity, subscribeAiActivity } from '../../services/aiService';
@@ -582,11 +582,13 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
         </div>
       )}
 
-      {/* ================= BARRA DE OPCIONES (una sola fila) ================= */}
-      <section className="ai-bar" aria-label="Opciones del generador">
-        <div className="ai-bar-title">
-          <span className="ai-bar-icon" aria-hidden="true"><Sparkles size={16} /></span>
-          <h1 className="ai-bar-name">Generador IA</h1>
+      {/* ================= CABECERA: las mismas medidas que en Flashcards ================= */}
+      <header className="page-head ai-page-head">
+        <div>
+          <span className="eyebrow">Preguntas nuevas</span>
+          <h1 className="page-title">Generador IA</h1>
+        </div>
+        <div className="ai-head-tools">
           <span className={`ai-provider ${isGroqProvider ? 'is-groq' : ''}`} title="Motor de IA en uso">
             <Zap size={11} />
             <span>{getAiProviderLabel(activeKey)}</span>
@@ -598,142 +600,156 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
               {cloudSyncStatus === 'error' && <AlertCircle size={14} />}
             </span>
           )}
+          <details className="ai-more" ref={moreMenuRef}>
+            <summary className="ai-more-btn" aria-label="Más opciones" title="Más opciones">
+              <Ellipsis size={18} />
+            </summary>
+            <div className="ai-more-menu">
+              {currentQuestion && (
+                <>
+                  <button type="button" className="ai-more-item" onClick={runMenuAction(() => handleDownloadTxt(currentQuestion))}>
+                    <FileText size={15} />
+                    <span>Descargar en texto (.txt)</span>
+                  </button>
+                  <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadPng)} disabled={isExportingPng}>
+                    {isExportingPng ? <RefreshCw size={15} className="animate-spin" /> : <Image size={15} />}
+                    <span>Descargar como imagen (.png)</span>
+                  </button>
+                  <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadJson)}>
+                    <Download size={15} />
+                    <span>Descargar la sesión (.json)</span>
+                  </button>
+                  <button type="button" className="ai-more-item is-danger" onClick={runMenuAction(handleClearQuestion)} disabled={isBusy}>
+                    <Trash2 size={15} />
+                    <span>Limpiar ({questionsHistory.length} {questionsHistory.length === 1 ? 'pregunta' : 'preguntas'})</span>
+                  </button>
+                  <span className="ai-more-sep" aria-hidden="true" />
+                </>
+              )}
+              <button type="button" className="ai-more-item" onClick={runMenuAction(() => setShowKeyConfig(true))}>
+                <Key size={15} />
+                <span>Claves de IA y base de datos</span>
+              </button>
+            </div>
+          </details>
         </div>
+      </header>
 
-        <div className="ai-control ai-control-area">
-          <Layers size={15} className="ai-control-icon" aria-hidden="true" />
-          <select
-            className="ai-select"
-            aria-label="Área del temario"
-            title="Área del temario"
-            value={activeCategory}
-            onChange={(e) => setSingleCategory(e.target.value)}
-            disabled={isBusy}
-          >
-            {visibleCategories.map((c) => (
-              <option key={c.id} value={c.id}>{c.id === 'all' ? 'Todas las áreas' : (c.shortName || c.name)}</option>
-            ))}
-          </select>
-          <ChevronDown size={15} className="ai-control-chevron" aria-hidden="true" />
-        </div>
-
-        <div className="ai-control ai-control-diff">
-          <Target size={15} className="ai-control-icon" aria-hidden="true" />
-          <select
-            className="ai-select"
-            aria-label="Dificultad"
-            title="Dificultad"
-            value={singleDifficulty}
-            onChange={(e) => setSingleDifficulty(e.target.value)}
-            disabled={isBusy}
-          >
-            {DIFFICULTY_OPTIONS.map((d) => (
-              <option key={d.id} value={d.id}>{d.label}</option>
-            ))}
-          </select>
-          <ChevronDown size={15} className="ai-control-chevron" aria-hidden="true" />
-        </div>
-
-        <div className="ai-control ai-control-topic">
-          <Tag size={15} className="ai-control-icon" aria-hidden="true" />
-          <input
-            type="text"
-            className="ai-select ai-topic-input"
-            list="ai-topic-suggestions"
-            aria-label="Tema (opcional)"
-            placeholder="Tema (opcional)"
-            value={customTopic}
-            onChange={(e) => setCustomTopic(e.target.value.slice(0, 80))}
-            disabled={isBusy}
-          />
-          <datalist id="ai-topic-suggestions">
-            {topicPills.map((p, pIdx) => (
-              <option key={pIdx} value={p.topic}>{p.label}</option>
-            ))}
-          </datalist>
-          {customTopic && (
-            <button type="button" className="ai-topic-clear" onClick={() => setCustomTopic('')} aria-label="Borrar el tema" title="Borrar el tema">
-              <X size={14} />
-            </button>
-          )}
-        </div>
-
-        <div className="ai-bar-actions">
-        <button
-          id="btn-generate-ai-single"
-          type="button"
-          className="btn-primary ai-generate-btn"
-          onClick={handleGenerateNextQuestion}
-          disabled={isBusy}
-        >
-          {isLoadingSingle ? (
-            <>
-              <PulseRadarLoader size={16} color="currentColor" />
-              <span>{cooldownLeft > 0 ? `En ${cooldownLeft}s…` : `Redactando… ${elapsedSeconds}s`}</span>
-            </>
-          ) : (
-            <>
-              <Sparkles size={16} />
-              <span>Generar pregunta</span>
-            </>
-          )}
-        </button>
-
-        <button
-          type="button"
-          className="btn-secondary ai-mini-btn"
-          onClick={handleGenerateMiniChallenge}
-          disabled={isBusy}
-          title="Mini reto: 2 preguntas en el simulacro"
-          aria-label="Mini reto: 2 preguntas en el simulacro"
-        >
-          {isGeneratingMini ? (
-            <>
-              <PulseRadarLoader size={15} color="var(--primary)" />
-              <span className="ai-mini-label">Generando…</span>
-            </>
-          ) : (
-            <>
-              <Layers size={15} />
-              <span className="ai-mini-label">Mini reto</span>
-            </>
-          )}
-        </button>
-
-        <details className="ai-more" ref={moreMenuRef}>
-          <summary className="ai-more-btn" aria-label="Más opciones" title="Más opciones">
-            <Ellipsis size={18} />
-          </summary>
-          <div className="ai-more-menu">
-            {currentQuestion && (
+      {/* ================= FILTROS: botones (chips) como en Flashcards ================= */}
+      <form
+        className="tutor-filter-bar ai-filter-bar"
+        aria-label="Opciones del generador"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!isBusy) handleGenerateNextQuestion();
+        }}
+      >
+        <div className="filter-row filter-row-field ai-topic-row">
+          <label className="filter-row-label" htmlFor="ai-topic-input">Tema</label>
+          <div className="ai-topic-field">
+            <input
+              id="ai-topic-input"
+              type="text"
+              className="filter-input ai-topic-input"
+              list="ai-topic-suggestions"
+              placeholder="Opcional. Ej. anemia en gestantes"
+              value={customTopic}
+              onChange={(e) => setCustomTopic(e.target.value.slice(0, 80))}
+              disabled={isBusy}
+            />
+            <datalist id="ai-topic-suggestions">
+              {topicPills.map((p, pIdx) => (
+                <option key={pIdx} value={p.topic}>{p.label}</option>
+              ))}
+            </datalist>
+            {customTopic && (
+              <button type="button" className="ai-topic-clear" onClick={() => setCustomTopic('')} aria-label="Borrar el tema" title="Borrar el tema">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <div className="ai-topic-actions">
+            <button
+              id="btn-generate-ai-single"
+              type="submit"
+              className="btn-primary filter-submit ai-generate-btn"
+              disabled={isBusy}
+            >
+            {isLoadingSingle ? (
               <>
-                <button type="button" className="ai-more-item" onClick={runMenuAction(() => handleDownloadTxt(currentQuestion))}>
-                  <FileText size={15} />
-                  <span>Descargar en texto (.txt)</span>
-                </button>
-                <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadPng)} disabled={isExportingPng}>
-                  {isExportingPng ? <RefreshCw size={15} className="animate-spin" /> : <Image size={15} />}
-                  <span>Descargar como imagen (.png)</span>
-                </button>
-                <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadJson)}>
-                  <Download size={15} />
-                  <span>Descargar la sesión (.json)</span>
-                </button>
-                <button type="button" className="ai-more-item is-danger" onClick={runMenuAction(handleClearQuestion)} disabled={isBusy}>
-                  <Trash2 size={15} />
-                  <span>Limpiar ({questionsHistory.length} {questionsHistory.length === 1 ? 'pregunta' : 'preguntas'})</span>
-                </button>
-                <span className="ai-more-sep" aria-hidden="true" />
+                <PulseRadarLoader size={16} color="currentColor" />
+                <span>{cooldownLeft > 0 ? `En ${cooldownLeft}s…` : `Redactando… ${elapsedSeconds}s`}</span>
+              </>
+            ) : (
+              <>
+                <Sparkles size={16} />
+                <span>Generar pregunta</span>
               </>
             )}
-            <button type="button" className="ai-more-item" onClick={runMenuAction(() => setShowKeyConfig(true))}>
-              <Key size={15} />
-              <span>Claves de IA y base de datos</span>
+            </button>
+            <button
+              type="button"
+              className="btn-secondary filter-submit ai-mini-btn"
+              onClick={handleGenerateMiniChallenge}
+              disabled={isBusy}
+              title="Mini reto: 2 preguntas en el simulacro"
+              aria-label="Mini reto: 2 preguntas en el simulacro"
+            >
+            {isGeneratingMini ? (
+              <>
+                <PulseRadarLoader size={15} color="var(--primary)" />
+                <span className="ai-mini-label">Generando…</span>
+              </>
+            ) : (
+              <>
+                <Layers size={15} />
+                <span className="ai-mini-label">Mini reto</span>
+              </>
+            )}
             </button>
           </div>
-        </details>
         </div>
-      </section>
+
+        <div className="filter-row" role="radiogroup" aria-label="Área del temario">
+          <span className="filter-row-label">Área</span>
+          {visibleCategories.map((c) => {
+            const isSelected = activeCategory === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`chip ${isSelected ? 'is-active' : ''}`}
+                onClick={() => setSingleCategory(c.id)}
+                disabled={isBusy}
+              >
+                {c.shortName || c.name}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="filter-row" role="radiogroup" aria-label="Nivel de las preguntas">
+          <span className="filter-row-label">Nivel</span>
+          {DIFFICULTY_OPTIONS.map((d) => {
+            const isSelected = singleDifficulty === d.id;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`chip ${isSelected ? 'is-active' : ''}`}
+                onClick={() => setSingleDifficulty(d.id)}
+                disabled={isBusy}
+              >
+                {d.label}
+              </button>
+            );
+          })}
+        </div>
+      </form>
 
       {/* ================= ÁREA DE LA PREGUNTA ================= */}
       <section className="ai-stage" aria-label="Pregunta generada">

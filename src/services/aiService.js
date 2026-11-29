@@ -1,5 +1,5 @@
 import AI_PROMPTS from '../data/aiPrompts.json';
-import { SERUMS_RANDOM_TOPIC_SEEDS, getRandomPeruLocation } from '../data/serumsPearls';
+import { SERUMS_RANDOM_TOPIC_SEEDS, PERU_SERUMS_LOCATIONS, getRandomPeruLocation } from '../data/serumsPearls';
 import { CAREERS } from '../data/careers';
 import { getSupabaseClient } from './supabaseClient';
 import { sanitizeInput } from '../utils/securitySanitizer';
@@ -10,6 +10,16 @@ import { REFERENCE_SOURCES } from '../data/referenceSources';
 // y la otra mitad de todo el temario, para que no se repitan siempre los mismos temas
 const TREND_TOPIC_SHARE = 0.5;
 const TEMARIO_TOPIC_SEEDS = [...SERUMS_RANDOM_TOPIC_SEEDS, ...TEMARIO_TOPICS.map((t) => t.topic)];
+
+// El dengue, la malaria, el zika o la fiebre amarilla no se transmiten en la sierra alta: esos casos se ubican
+// por debajo de 2,000 msnm (antes salían casos de dengue autóctono en Lircay, a 3,278 msnm)
+const LOWLAND_TOPIC = /dengue|aedes|zika|chikungu|malaria|paludismo|fiebre amarilla/i;
+const LOWLAND_LOCATIONS = PERU_SERUMS_LOCATIONS.filter((location) => Number(/([\d.,]+)\s*msnm/i.exec(location.geo || '')?.[1]?.replace(/[.,]/g, '')) < 2000);
+
+function pickCaseLocation(caseTopic) {
+  if (!LOWLAND_TOPIC.test(caseTopic) || !LOWLAND_LOCATIONS.length) return getRandomPeruLocation();
+  return LOWLAND_LOCATIONS[Math.floor(Math.random() * LOWLAND_LOCATIONS.length)];
+}
 
 const OFFICIAL_DOCUMENTS = {
   'NTS_021_Categorizacion_MINSA_V03_texto.pdf': 'nts021',
@@ -56,24 +66,28 @@ async function loadOfficialDocumentPages() {
   return officialPagesPromise;
 }
 
+// Solo se leen páginas de la norma que rige el tema. Antes se buscaba en todo el índice y bastaba una palabra
+// en común: una pregunta de HTA o de tuberculosis recibía páginas de la NTS de dengue (que nombra la diabetes
+// como comorbilidad y repite "tratamiento" y "2024"), se desviaba hacia el dengue y citaba esa norma.
 async function retrieveOfficialDocumentPages(query, topicDef) {
+  const expectedSources = new Set(topicDef?.sourceIds || []);
+  if (!expectedSources.size) return [];
   const queryTokens = [...new Set(normalizeSourceSearchText(`${query || ''} ${topicDef?.topic || ''} ${topicDef?.label || ''}`)
     .match(/[a-z0-9]{4,}/g) || [])]
     .filter((token) => !OFFICIAL_PAGES_STOP_WORDS.has(token))
     .slice(0, 18);
   if (queryTokens.length < 2) return [];
 
-  const expectedSources = new Set(topicDef?.sourceIds || []);
   const pages = await loadOfficialDocumentPages();
   return pages
+    .filter((page) => expectedSources.has(page.sourceId))
     .map((page) => {
       const content = normalizeSourceSearchText(page.text);
       const hits = queryTokens.reduce((count, token) => count + (content.includes(token) ? 1 : 0), 0);
-      const sourceBoost = expectedSources.has(page.sourceId) ? 1.5 : 0;
-      return { ...page, score: hits + sourceBoost, hits };
+      return { ...page, hits };
     })
     .filter((page) => page.hits >= 1)
-    .sort((a, b) => b.score - a.score || a.page - b.page)
+    .sort((a, b) => b.hits - a.hits || a.page - b.page)
     .slice(0, 4)
     .map((page) => {
       const source = REFERENCE_SOURCES.find((item) => item.id === page.sourceId);
@@ -218,74 +232,151 @@ function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
   const pearl = extractField(/"pearl"\s*:\s*"([^"]+)"/);
   const ref = extractField(/"references"\s*:\s*"([^"]+)"/);
 
-  if (question && optA && optB) {
+  if (question && optA && optB && optC && optD && ans) {
     return {
       question,
-      options: {
-        A: optA,
-        B: optB,
-        C: optC || 'Conducta alternativa no recomendada',
-        D: optD || 'Manejo en EESS de mayor complejidad'
-      },
-      correctAnswer: ans || 'A',
+      options: { A: optA, B: optB, C: optC, D: optD },
+      correctAnswer: ans,
       category: defaultCategory,
-      whyThisQuestion: why || 'Evalúa la capacidad de toma de decisiones clínicas y aplicación de la norma MINSA en el primer nivel.',
-      explanation: exp || 'Justificación clínica y fundamentación basada en la Norma Técnica de Salud aplicable para el primer nivel de atención del MINSA.',
-      pearl: pearl || 'Prioriza siempre la aplicación rigurosa de las Normas Técnicas MINSA vigentes.',
+      whyThisQuestion: why,
+      explanation: exp,
+      pearl,
       references: ref || ''
     };
   }
 
-  throw new Error('La IA generó una respuesta incompleta. Por favor, intenta generar nuevamente.');
+  throw new Error(INCOMPLETE_ANSWER_ERROR);
 }
 
-function shuffleOptionsAndAnswer(options, correctAnswer) {
-  const letters = ['A', 'B', 'C', 'D'];
-  const correctText = options[correctAnswer] || options['A'];
-  
-  const entries = letters.map(l => ({ letter: l, text: options[l] || `Opción ${l}` }));
-  
-  // Algoritmo de barajado Fisher-Yates
-  for (let i = entries.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [entries[j], entries[i]] = [entries[i], entries[j]];
-  }
-
-  const newOptions = {};
-  let newCorrectAnswer = 'A';
-  letters.forEach((l, idx) => {
-    newOptions[l] = entries[idx].text;
-    if (entries[idx].text === correctText) {
-      newCorrectAnswer = l;
-    }
-  });
-
-  return { options: newOptions, correctAnswer: newCorrectAnswer };
-}
+const INCOMPLETE_ANSWER_ERROR = 'La IA generó una respuesta incompleta. Por favor, intenta generar nuevamente.';
+const asText = (value) => (typeof value === 'string' ? value.trim() : '');
 
 function sanitizeParsedObject(parsed, defaultCategory) {
-  const baseOptions = parsed.options || {
-    A: 'Opción A',
-    B: 'Opción B',
-    C: 'Opción C',
-    D: 'Opción D'
-  };
-  const baseCorrectAnswer = parsed.correctAnswer || 'A';
-  
-  // Barajar opciones para asegurar distribucion uniforme y equilibrada de claves A, B, C y D
-  const { options: shuffledOptions, correctAnswer: shuffledAnswer } = shuffleOptionsAndAnswer(baseOptions, baseCorrectAnswer);
+  const letters = ['A', 'B', 'C', 'D'];
+  const baseOptions = parsed.options && typeof parsed.options === 'object' ? parsed.options : {};
+  const baseCorrectAnswer = /\b([A-D])\b/i.exec(String(parsed.correctAnswer || ''))?.[1]?.toUpperCase();
+  // Sin enunciado, sin las 4 alternativas o sin clave la pregunta no sirve: antes se rellenaba con textos genéricos
+  if (!asText(parsed.question) || !letters.every((l) => asText(baseOptions[l])) || !baseCorrectAnswer) {
+    throw new Error(INCOMPLETE_ANSWER_ERROR);
+  }
 
+  // Aquí no se barajan las alternativas: la explicación las nombra por su letra. generateSingleQuestion mueve
+  // después la clave a una letra al azar y corrige esas menciones (moveAnswerToRandomLetter).
+  // Lo que la IA no entregue queda vacío y la tarjeta no lo muestra (nunca una frase genérica que parezca explicación)
   return {
-    question: parsed.question,
-    options: shuffledOptions,
-    correctAnswer: shuffledAnswer,
+    question: asText(parsed.question),
+    options: Object.fromEntries(letters.map((l) => [l, asText(baseOptions[l])])),
+    correctAnswer: baseCorrectAnswer,
     category: parsed.category || defaultCategory,
-    whyThisQuestion: parsed.whyThisQuestion || 'Evalúa el razonamiento clínico y la aplicación de la Norma Técnica en el primer nivel de atención.',
-    explanation: parsed.explanation || 'Justificación clínica basada en las Normas Técnicas de Salud y guías de práctica clínica del MINSA.',
-    pearl: parsed.pearl || 'Perla de estudio de alto rendimiento calibrada para el Examen SERUMS.',
-    references: parsed.references || ''
+    whyThisQuestion: asText(parsed.whyThisQuestion),
+    explanation: asText(parsed.explanation),
+    pearl: asText(parsed.pearl),
+    references: asText(parsed.references)
   };
 }
+
+const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+
+// Palabras y cifras de una alternativa, en orden. Se conservan "no", las letras ("hepatitis A" / "hepatitis B"),
+// los números romanos ("I-1" / "II-1") y los signos de las cifras ("≤7" / ">7"): bastan para distinguir alternativas.
+function optionTokens(text) {
+  return normalizeSourceSearchText(text).match(/[<>≤≥]=?\s*-?\d+(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?|[a-z]+/g) || [];
+}
+
+const NEGATION_WORDS = new Set(['no', 'sin', 'ni', 'nunca']);
+
+// Dos alternativas iguales, o una que repite entera otra y le suma un paso ("X" y "X y referir"), dejan dos claves
+// defendibles. No cuentan los términos cortos ("Observación" / "Observación familiar"), las que solo niegan a otra
+// ("Probabilístico" / "No probabilístico") ni las que cambian el orden ("DPT 3, pentavalente 2" / "DPT 2, pentavalente 3").
+// Con esta regla, de las 500 preguntas oficiales del banco solo 2 quedarían marcadas.
+function hasOverlappingOptions(options) {
+  const tokens = OPTION_LETTERS.map((letter) => optionTokens(options[letter]));
+  const sets = tokens.map((list) => new Set(list));
+  return tokens.some((own, i) => own.length > 0 && tokens.some((other, j) => {
+    if (i === j) return false;
+    if (own.join(' ') === other.join(' ')) return true;
+    const substantive = [...sets[i]].filter((token) => token.length > 2 || /\d/.test(token)).length >= 3;
+    const extra = [...sets[j]].filter((token) => !sets[i].has(token));
+    return substantive && extra.length > 0 && !extra.some((token) => NEGATION_WORDS.has(token))
+      && [...sets[i]].every((token) => sets[j].has(token));
+  }));
+}
+
+// Letra de una línea "- Opción X: …" del bloque "DESCARTE DE DISTRACTORES"
+function discardLineLetter(line) {
+  return /^[ \t]*[-•*]?[ \t]*\**[ \t]*Opci[oó]n[ \t]+([A-D])\b/i.exec(line)?.[1]?.toUpperCase();
+}
+
+function splitDiscardSection(explanation) {
+  const lines = explanation.split('\n');
+  return { lines, start: lines.findIndex((line) => /DESCARTE[ \t]+DE[ \t]+DISTRACTORES/i.test(line)) };
+}
+
+// Si la explicación descarta la letra de la clave (sin comentar las cuatro), clave y explicación no cuadran
+function explanationDiscardsAnswer({ explanation, correctAnswer }) {
+  const { lines, start } = splitDiscardSection(explanation);
+  if (start === -1) return false;
+  const discarded = new Set(lines.slice(start + 1).map(discardLineLetter).filter(Boolean));
+  return discarded.has(correctAnswer) && discarded.size < 4;
+}
+
+// Menciones explícitas de una alternativa: "Opción B", "Opciones B y C", "alternativa D", "la clave es A"
+const LETTER_MENTION = /\b([Oo]pci[oó]n(?:es)?|[Aa]lternativas?|[Ll]etras?|[Cc]lave(?:\s+es)?|[Rr]espuesta(?:\s+correcta)?(?:\s+es)?)(\s*:?\s*)([A-D](?:\s*(?:,|y|o)\s*[A-D])*)(?![\p{L}\p{N}])/gu;
+// Cualquier otra letra suelta ("la C", "(B)", "A)", "hepatitis B"): ante la duda, la clave no se mueve
+const LOOSE_LETTER = /(?:^|[^\p{L}\p{N}-])(?:[BCD]|(?:la|el|las|los|y|o)\s+A|\(A|A\))(?![\p{L}\p{N}-])/mu;
+
+function relabelLetters(text, swap) {
+  return text.replace(LETTER_MENTION, (match, word, gap, list) => word + gap + list.replace(/[A-D]/g, swap));
+}
+
+// Tras el cambio de letra, los descartes vuelven a listarse de la A a la D
+function sortDiscardLines(explanation) {
+  const { lines, start } = splitDiscardSection(explanation);
+  if (start === -1) return explanation;
+  const rest = lines.slice(start + 1);
+  const filled = rest.filter((line) => line.trim());
+  if (!filled.length || !filled.every(discardLineLetter)) return explanation;
+  const sorted = [...filled].sort((a, b) => discardLineLetter(a).localeCompare(discardLineLetter(b)));
+  let next = 0;
+  return [...lines.slice(0, start + 1), ...rest.map((line) => (line.trim() ? sorted[next++] : line))].join('\n');
+}
+
+// El modelo deja casi siempre la clave en la misma letra (la del ejemplo del prompt), y pedirle una letra fija
+// le hacía copiar la clave en dos alternativas. Por eso la clave se intercambia aquí con una letra al azar y se
+// corrigen las menciones "Opción X". Si el texto nombra letras de otra forma, o una alternativa depende de su
+// posición ("todas las anteriores"), la pregunta queda como vino.
+function moveAnswerToRandomLetter(question) {
+  const from = question.correctAnswer;
+  const to = OPTION_LETTERS[Math.floor(Math.random() * OPTION_LETTERS.length)];
+  if (from === to) return question;
+  const texts = [question.explanation, question.pearl, question.whyThisQuestion];
+  const positional = OPTION_LETTERS.some((letter) => /anteriores|todas las opciones|ninguna de las/i.test(question.options[letter]));
+  if (positional || texts.some((text) => LOOSE_LETTER.test(text.replace(LETTER_MENTION, '')))) return question;
+  const swap = (letter) => (letter === from ? to : letter === to ? from : letter);
+  return {
+    ...question,
+    options: { ...question.options, [from]: question.options[to], [to]: question.options[from] },
+    correctAnswer: to,
+    explanation: sortDiscardLines(relabelLetters(question.explanation, swap)),
+    pearl: relabelLetters(question.pearl, swap),
+    whyThisQuestion: relabelLetters(question.whyThisQuestion, swap)
+  };
+}
+
+const GENERATION_RETRY = {
+  incomplete: {
+    note: '\nIMPORTANTE: entrega el JSON completo con todas las claves. "explanation" no puede faltar y las alternativas no llevan justificación.',
+    error: 'La IA devolvió la pregunta incompleta, sin explicación. Vuelve a generarla.'
+  },
+  repeated: {
+    note: '\nIMPORTANTE: en el intento anterior dos alternativas eran iguales, o una repetía a otra y le sumaba un paso. Escribe cuatro alternativas distintas entre sí, con una sola defendible.',
+    error: 'La IA repitió alternativas casi iguales. Vuelve a generar la pregunta.'
+  },
+  letters: {
+    note: '\nIMPORTANTE: en el intento anterior "explanation" descartaba como incorrecta la letra de "correctAnswer". Usa las mismas letras en "options", "correctAnswer" y "explanation".',
+    error: 'La IA dio una explicación que no coincide con su clave. Vuelve a generar la pregunta.'
+  }
+};
 
 export function getAiProviderLabel(apiKey = '') {
   if (!apiKey.trim()) return 'IA del servidor';
@@ -552,6 +643,8 @@ export async function generateSingleQuestion({
   }
 
   let promptTopic = '';
+  // Tema concreto del caso, para ubicarlo donde esa enfermedad existe (no la descripción general de un bloque)
+  let caseTopic = cleanTopic || normTopic?.topic || '';
   if (cleanTopic) {
     promptTopic = `específicamente sobre el tema: "${cleanTopic}"`;
   } else if (normTopic) {
@@ -568,9 +661,10 @@ export async function generateSingleQuestion({
     // Seleccionar semilla aleatoria para garantizar maxima variedad tematica entre generaciones consecutivas
     const randomSeed = TEMARIO_TOPIC_SEEDS[Math.floor(Math.random() * TEMARIO_TOPIC_SEEDS.length)];
     promptTopic = `centrado en una situación clínica o normativa de alto rendimiento: "${randomSeed}"`;
+    caseTopic = randomSeed;
   }
 
-  const randomLocation = getRandomPeruLocation();
+  const randomLocation = pickCaseLocation(caseTopic);
   const locationInstruction = `Ambientada OBLIGATORIAMENTE en: ${randomLocation.eess} de la ${randomLocation.diresa}, provincia de ${randomLocation.province}, distrito de ${randomLocation.district} (${randomLocation.geo}).`;
 
   const difficultyDesc = AI_PROMPTS.difficultyDescriptions[difficulty] || difficulty;
@@ -596,13 +690,35 @@ export async function generateSingleQuestion({
 ${locationInstruction}
 ${promptTopic}
 (Nivel de complejidad: ${difficulty} - ${difficultyDesc}).${citationInstruction}
-REGLA CRÍTICA: "explanation" es obligatorio: justificación de la clave y una línea de descarte por cada distractor, respetando la extensión máxima (la respuesta completa debe caber en 900 tokens). No atribuyas afirmaciones clínicas o normativas a una fuente que no se te haya entregado.
+REGLA CRÍTICA: "explanation" es obligatorio: justificación de la clave y una línea de descarte por cada distractor, respetando la extensión máxima (la respuesta completa debe caber en 900 tokens). Las alternativas solo nombran la conducta, el diagnóstico o el método, sin justificarlos. No atribuyas afirmaciones clínicas o normativas a una fuente que no se te haya entregado.
+Las cuatro alternativas son distintas entre sí y solo una es la clave. En "explanation" nombra cada distractor como "Opción X", con la misma letra que tiene en "options".
 Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, options (A, B, C, D), correctAnswer, explanation, pearl, references, whyThisQuestion, category.`;
 
-  const rawContent = await requestCompletion({ systemPrompt, userPrompt, apiKey, maxTokens: 2000, json: true, signal });
-
   const defaultCategory = (category !== 'all' ? category : 'salud_publica');
-  const parsed = parseResilientAiJson(rawContent, defaultCategory);
+  const ask = (extra = '') => requestCompletion({ systemPrompt, userPrompt: userPrompt + extra, apiKey, maxTokens: 2000, json: true, signal });
+  // Devuelve la pregunta, o el motivo por el que no sirve
+  const readQuestion = (raw) => {
+    let result;
+    try {
+      result = parseResilientAiJson(raw, defaultCategory);
+    } catch {
+      return { problem: 'incomplete' };
+    }
+    if (!result.explanation) return { problem: 'incomplete' };
+    if (hasOverlappingOptions(result.options)) return { problem: 'repeated' };
+    if (explanationDiscardsAnswer(result)) return { problem: 'letters' };
+    return { result };
+  };
+  // A veces el modelo omite "explanation", repite una alternativa o descarta su propia clave. Se pide una sola vez
+  // más, diciéndole qué falló; si vuelve a fallar se avisa, en vez de mostrar una pregunta con dos claves posibles.
+  let attempt = readQuestion(await ask());
+  if (!attempt.result) {
+    attempt = readQuestion(await ask(GENERATION_RETRY[attempt.problem].note));
+  }
+  if (!attempt.result) {
+    throw new Error(GENERATION_RETRY[attempt.problem].error);
+  }
+  const parsed = moveAnswerToRandomLetter(attempt.result);
   const retrievedCitations = [...new Set(recoveredPages.map((page) => `${page.citation}, página PDF ${page.page}`))];
   const referenceSourceIds = [...new Set(recoveredPages.length
     ? recoveredPages.map((page) => page.sourceId)

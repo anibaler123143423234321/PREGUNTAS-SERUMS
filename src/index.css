@@ -975,25 +975,30 @@ kbd {
   font-size: 0.9375rem;
 }
 
-/* Encabezado de página reutilizable */
+/* Encabezado de página reutilizable: las mismas medidas que el de Flashcards en todas las pestañas */
 .page-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem 2rem;
+  gap: 0.75rem 1.25rem;
   flex-wrap: wrap;
-  margin-bottom: 1.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.page-head .eyebrow {
+  margin-bottom: 0.15rem;
 }
 
 .page-title {
-  font-size: clamp(1.625rem, 1.1vw + 1.2rem, 2.25rem);
-  line-height: 1.12;
+  margin: 0;
+  font-size: clamp(1.45rem, 1.15rem + 1vw, 2rem);
+  line-height: 1.1;
 }
 
 .page-lead {
-  margin-top: 0.5rem;
-  max-width: 62ch;
-  font-size: 1rem;
+  margin-top: 0.3rem;
+  max-width: 96ch;
+  font-size: 0.9375rem;
   color: var(--text-secondary);
 }
 
@@ -2345,48 +2350,69 @@ kbd {
    MODO TUTOR
    ========================================================================== */
 
+/* Barra de filtros: las mismas medidas que la de Flashcards en todas las pestañas.
+   Cada fila de chips va en una sola línea y se desliza de lado si no cabe. */
 .tutor-filter-bar {
   display: grid;
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
-  padding: 1rem 1.1rem;
+  gap: 0.25rem;
+  margin-bottom: 0.65rem;
+  padding: 0.45rem 0.7rem;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
 }
 
 .filter-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* Dentro de la barra, la fila llega hasta el borde para que los chips no se corten en el relleno */
+.tutor-filter-bar .filter-row {
+  margin-inline: -0.7rem;
+  padding-inline: 0.7rem;
 }
 
 .filter-row-label {
-  min-width: 64px;
+  flex: none;
+  min-width: 3rem;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
+.filter-row .chip {
+  flex: none;
+  min-height: 34px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.82rem;
+}
+
 @media (max-width: 640px) {
-  .filter-row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-inline: -1.1rem;
-    padding-inline: 1.1rem;
+  .tutor-filter-bar {
+    padding: 0.45rem 0.6rem;
   }
-  .filter-row::-webkit-scrollbar {
-    display: none;
+  .tutor-filter-bar .filter-row {
+    margin-inline: -0.6rem;
+    padding-inline: 0.6rem;
   }
   .filter-row-label {
-    min-width: auto;
+    min-width: 2.6rem;
   }
 }
 
+/* Mismo ancho que la tarjeta de Flashcards */
 .tutor-card-wrap {
-  max-width: 880px;
+  max-width: 1080px;
   margin: 0 auto;
 }
 
@@ -2394,78 +2420,39 @@ kbd {
    GENERADOR IA
    ========================================================================== */
 
-/* Barra delgada de opciones arriba y la pregunta ocupa el resto */
+/* Cabecera y barra de filtros con las mismas medidas que Flashcards; la pregunta ocupa el resto */
 .ai-workspace {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.7rem;
 }
 
-/* ---------- Barra de opciones ---------- */
-.ai-bar {
-  display: grid;
-  grid-template-columns: auto 180px 180px minmax(120px, 1fr) auto;
-  grid-template-areas: 'title area diff topic actions';
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 0.6rem 0.55rem 0.85rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+.ai-workspace > .ai-page-head,
+.ai-workspace > .ai-filter-bar {
+  margin-bottom: 0;
 }
 
-.ai-bar-title { grid-area: title; }
-.ai-control-area { grid-area: area; }
-.ai-control-diff { grid-area: diff; }
-.ai-control-topic { grid-area: topic; }
-.ai-bar-actions { grid-area: actions; }
-
-.ai-bar-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.ai-bar-title {
+/* ---------- Cabecera: motor de IA, estado de la nube y menú "Más" ---------- */
+/* margin-left: auto la deja a la derecha aunque baje de línea, así el menú "Más" no se sale por la izquierda */
+.ai-head-tools {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-width: 0;
-  padding-right: 0.35rem;
-}
-
-.ai-bar-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  background: var(--primary-light);
-  color: var(--primary);
-}
-
-.ai-bar-name {
-  font-size: 1.0625rem;
-  line-height: 1.2;
-  white-space: nowrap;
+  margin-left: auto;
 }
 
 .ai-provider {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.3rem;
   flex-shrink: 0;
-  min-height: 22px;
-  padding: 0 0.5rem;
+  min-height: 28px;
+  padding: 0 0.65rem;
   border-radius: var(--radius-full);
   background: var(--primary-light);
   border: 1px solid color-mix(in oklab, var(--primary) 30%, transparent);
   color: var(--primary);
-  font-size: 0.71875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2480,63 +2467,29 @@ kbd {
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 
 .ai-cloud-dot.is-saving { color: var(--primary); }
 .ai-cloud-dot.is-saved { color: var(--success); }
 .ai-cloud-dot.is-error { color: var(--danger); }
 
-/* Controles compactos: lista desplegable y campo de tema */
-.ai-control {
+/* ---------- Barra de filtros: fila "Tema" con sus botones y filas de chips ---------- */
+.ai-filter-bar .filter-row-label {
+  min-width: 3rem;
+}
+
+.ai-topic-field {
   position: relative;
   display: flex;
   align-items: center;
+  flex: 1;
   min-width: 0;
-}
-
-.ai-control-icon {
-  position: absolute;
-  left: 0.65rem;
-  color: var(--primary);
-  pointer-events: none;
-}
-
-.ai-control-chevron {
-  position: absolute;
-  right: 0.6rem;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-.ai-select {
-  width: 100%;
-  min-width: 0;
-  height: 40px;
-  padding: 0 2rem 0 2.1rem;
-  appearance: none;
-  -webkit-appearance: none;
-  background: var(--bg-input);
-  border: 1px solid var(--border-medium);
-  border-radius: var(--radius-sm);
-  color: var(--text-main);
-  font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  transition: var(--transition);
 }
 
 .ai-topic-input {
-  padding-right: 2rem;
-  cursor: text;
-}
-
-.ai-topic-input::placeholder {
-  color: var(--text-muted);
-  font-weight: 400;
+  padding-right: 2.1rem;
 }
 
 /* Sin la flecha nativa del datalist: la sugerencia aparece al escribir o enfocar */
@@ -2544,31 +2497,14 @@ kbd {
   display: none !important;
 }
 
-.ai-select:focus {
-  outline: none;
-  border-color: var(--border-active);
-  box-shadow: 0 0 0 3px var(--primary-light);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ai-select:hover:not(:disabled):not(:focus) {
-    border-color: var(--border-strong);
-  }
-}
-
-.ai-select:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .ai-topic-clear {
   position: absolute;
-  right: 0.35rem;
+  right: 0.3rem;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-xs);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-full);
   background: none;
   color: var(--text-muted);
 }
@@ -2580,12 +2516,11 @@ kbd {
   }
 }
 
-.ai-generate-btn,
-.ai-mini-btn {
-  min-height: 40px;
-  height: 40px;
-  padding: 0 1rem;
-  font-size: 0.875rem;
+.ai-topic-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 /* Menú "Más": descargas, limpiar y claves */
@@ -2598,7 +2533,7 @@ kbd {
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   border: 1px solid var(--border-medium);
   background: var(--bg-card);
   color: var(--text-main);
@@ -2679,12 +2614,15 @@ kbd {
   background: var(--border-subtle);
 }
 
-/* ---------- Área de la pregunta ---------- */
+/* ---------- Área de la pregunta: 1080 px, el mismo ancho que la tarjeta de Flashcards ---------- */
 .ai-stage {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  width: 100%;
+  max-width: 1080px;
   min-width: 0;
+  margin-inline: auto;
 }
 
 .ai-question-capture {
@@ -3023,99 +2961,26 @@ kbd {
   gap: 0.5rem;
 }
 
-/* ---------- Tablet y laptop pequeño: la barra pasa a dos filas ---------- */
-@media (max-width: 1199px) {
-  .ai-bar {
-    grid-template-columns: 186px 186px minmax(0, 1fr);
-    grid-template-areas:
-      'title title actions'
-      'area diff topic';
-  }
-}
-
-/* Tablet horizontal y laptop pequeño: una sola fila, el título queda solo como icono */
-@media (min-width: 1024px) and (max-width: 1199px) {
-  .ai-bar {
-    grid-template-columns: auto 172px 172px minmax(120px, 1fr) auto;
-    grid-template-areas: 'title area diff topic actions';
-  }
-
-  .ai-bar-name,
-  .ai-provider {
-    display: none;
-  }
-}
-
-/* Tablet vertical: "Mini reto" solo con su icono para que la fila quepa */
-@media (min-width: 641px) and (max-width: 900px) {
-  .ai-mini-btn {
-    width: 40px;
-    padding: 0;
-  }
-
-  .ai-mini-label {
-    display: none;
-  }
-}
-
-/* ---------- Teléfono ---------- */
+/* ---------- Teléfono: los botones bajan bajo el campo del tema ---------- */
 @media (max-width: 640px) {
   .ai-workspace {
     gap: 0.65rem;
   }
 
-  .ai-bar {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      'title title'
-      'area diff'
-      'topic topic'
-      'actions actions';
-    padding: 0.65rem;
+  .ai-filter-bar .filter-row-label {
+    min-width: 2.6rem;
   }
 
-  .ai-bar-actions {
-    justify-content: stretch;
+  .ai-topic-actions {
+    flex: 1 1 100%;
   }
 
-  .ai-bar-actions .ai-generate-btn {
+  .ai-topic-actions .filter-submit {
+    min-height: 40px;
+  }
+
+  .ai-topic-actions .ai-generate-btn {
     flex: 1;
-  }
-
-  .ai-mini-btn {
-    width: 44px;
-    padding: 0;
-    flex-shrink: 0;
-  }
-
-  .ai-mini-label {
-    display: none;
-  }
-
-  /* Listas sin icono para que "Todas las áreas" y "Alta rentabilidad" se lean completas */
-  .ai-control-area .ai-control-icon,
-  .ai-control-diff .ai-control-icon {
-    display: none;
-  }
-
-  .ai-control-area .ai-select,
-  .ai-control-diff .ai-select {
-    padding-left: 0.7rem;
-    padding-right: 1.8rem;
-    font-size: 0.8125rem;
-  }
-
-  .ai-select {
-    height: 42px;
-  }
-
-  .ai-generate-btn,
-  .ai-mini-btn {
-    height: 44px;
-  }
-
-  .ai-more {
-    justify-self: end;
   }
 
   .ai-empty-features {
@@ -3133,7 +2998,8 @@ kbd {
     height: calc(100dvh - var(--header-h) - 1px - 1.75rem - 1.25rem);
   }
 
-  .ai-bar {
+  .ai-page-head,
+  .ai-filter-bar {
     flex-shrink: 0;
   }
 
@@ -3862,71 +3728,90 @@ kbd {
   font-size: 0.82rem;
 }
 
-.flash-ai-generator {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 230px) auto;
-  align-items: end;
-  gap: 0.7rem;
-  margin-bottom: 0.65rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
+/* Fila "Tema" dentro de una barra de filtros (Flashcards IA y Generador IA): campo de texto y su botón */
+.tutor-filter-bar .filter-row.filter-row-field {
+  overflow: visible;
 }
 
-.flash-ai-topic,
-.flash-ai-category {
-  display: grid;
-  gap: 0.25rem;
+.filter-input {
+  flex: 1;
   min-width: 0;
-  color: var(--text-muted);
-  font-size: 0.73rem;
-  font-weight: 650;
-}
-
-.flash-ai-topic input,
-.flash-ai-category select {
-  width: 100%;
-  min-width: 0;
-  height: 40px;
-  padding: 0 0.75rem;
+  height: 34px;
+  padding: 0 0.85rem;
   border: 1px solid var(--border-medium);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   background: var(--bg-app);
   color: var(--text-main);
-  font-size: 0.86rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  transition: var(--transition);
 }
 
-.flash-ai-topic input::placeholder {
+.filter-input::placeholder {
   color: var(--text-muted);
-  opacity: 0.8;
 }
 
-.flash-ai-generate {
+.filter-input:focus {
+  outline: none;
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .filter-input:hover:not(:disabled):not(:focus) {
+    border-color: var(--border-strong);
+  }
+}
+
+.filter-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.filter-submit {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-height: 40px;
+  min-height: 34px;
   padding: 0 0.9rem;
+  border-radius: var(--radius-full);
   white-space: nowrap;
   font-size: 0.85rem;
 }
 
-.flash-ai-generate:disabled {
+.filter-submit:disabled {
   cursor: wait;
   opacity: 0.75;
 }
 
-.flash-ai-generate .spin {
+.filter-submit .spin {
   animation: spin 0.9s linear infinite;
 }
 
+.chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* En el teléfono el botón baja bajo el campo y ocupa todo el ancho, así el tema se lee completo */
+@media (max-width: 640px) {
+  .tutor-filter-bar .filter-row.filter-row-field {
+    flex-wrap: wrap;
+    row-gap: 0.45rem;
+  }
+
+  .filter-row-field > .filter-submit {
+    flex: 1 1 100%;
+    min-height: 40px;
+  }
+}
+
 .flash-ai-error {
-  grid-column: 1 / -1;
-  margin: -0.25rem 0 0;
+  margin: 0.1rem 0 0.15rem;
   color: var(--danger);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   line-height: 1.4;
 }
 
@@ -4197,28 +4082,10 @@ kbd {
   .flash-mode-switch button {
     flex: 1;
   }
-
-  .flash-ai-generator {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.55rem;
-  }
-
-  .flash-ai-topic {
-    grid-column: 1 / -1;
-  }
-
-  .flash-ai-category {
-    grid-column: 1 / 2;
-  }
-
-  .flash-ai-generate {
-    grid-column: 2 / 3;
-  }
 }
 
 @media (max-width: 640px) {
   .flashcards-view .flash-filter-bar {
-    margin-inline: -0.15rem;
     padding: 0.45rem 0.6rem;
   }
 
@@ -8194,7 +8061,12 @@ kbd {
     margin-bottom: 0.45rem;
   }
 
+  /* El Generador IA conserva el margen superior de las demás pestañas: su cabecera no salta al cambiar de pestaña */
+  .content-wrapper.is-fit:has(.ai-workspace) {
+    padding-top: 1.75rem;
+  }
+
   .ai-workspace {
-    height: calc(100dvh - var(--header-h) - var(--nav-h) - var(--footer-h) - 2px - 1.25rem - 1rem);
+    height: calc(100dvh - var(--header-h) - var(--nav-h) - var(--footer-h) - 2px - 1.75rem - 1rem);
   }
 }
