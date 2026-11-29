@@ -4,10 +4,24 @@ import { createClient } from '@supabase/supabase-js';
 const ENV_SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
 const ENV_SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
+// Proyectos de Supabase que ya no existen: si quedaron guardados en el navegador se descartan
+const RETIRED_SUPABASE_HOSTS = ['sohwmpvtxnqyifsiomxo.supabase.co'];
+
+function clearStoredSupabaseCredentials() {
+  localStorage.removeItem('serums_supabase_url');
+  localStorage.removeItem('serums_supabase_anon_key');
+}
+
 // Obtener credenciales activas (desde localStorage o variables de entorno)
 export function getActiveSupabaseCredentials() {
-  const localUrl = localStorage.getItem('serums_supabase_url') || '';
-  const localKey = localStorage.getItem('serums_supabase_anon_key') || '';
+  let localUrl = localStorage.getItem('serums_supabase_url') || '';
+  let localKey = localStorage.getItem('serums_supabase_anon_key') || '';
+
+  if (localUrl && RETIRED_SUPABASE_HOSTS.some((host) => localUrl.includes(host))) {
+    clearStoredSupabaseCredentials();
+    localUrl = '';
+    localKey = '';
+  }
 
   const url = (localUrl || ENV_SUPABASE_URL).trim();
   const anonKey = (localKey || ENV_SUPABASE_ANON_KEY).trim();
@@ -15,12 +29,21 @@ export function getActiveSupabaseCredentials() {
   return { url, anonKey };
 }
 
-// Guardar credenciales personalizadas en localStorage
+// Guardar credenciales personalizadas en localStorage.
+// Si coinciden con las del .env/Netlify no se guardan, para que un cambio futuro del .env siga aplicando.
 export function saveSupabaseCredentials(url, anonKey) {
-  if (url) localStorage.setItem('serums_supabase_url', url.trim());
+  const cleanUrl = (url || '').trim();
+  const cleanKey = (anonKey || '').trim();
+
+  if (cleanUrl === ENV_SUPABASE_URL.trim() && cleanKey === ENV_SUPABASE_ANON_KEY.trim()) {
+    clearStoredSupabaseCredentials();
+    return;
+  }
+
+  if (cleanUrl) localStorage.setItem('serums_supabase_url', cleanUrl);
   else localStorage.removeItem('serums_supabase_url');
 
-  if (anonKey) localStorage.setItem('serums_supabase_anon_key', anonKey.trim());
+  if (cleanKey) localStorage.setItem('serums_supabase_anon_key', cleanKey);
   else localStorage.removeItem('serums_supabase_anon_key');
 }
 

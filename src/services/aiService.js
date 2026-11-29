@@ -225,8 +225,75 @@ async function readErrorDetail(response) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Ritmo de peticiones: el plan gratuito de Groq admite pocos tokens por minuto, así que
+// las llamadas van en fila, una a la vez, y cada una sale 1 minuto después de la respuesta anterior.
+// ---------------------------------------------------------------------------
+export const AI_COOLDOWN_MS = 60 * 1000;
+const AI_LAST_RESPONSE_KEY = 'serums_ai_last_response_at';
+
+let lastAiResponseAt = 0;
+try { lastAiResponseAt = Number(localStorage.getItem(AI_LAST_RESPONSE_KEY)) || 0; } catch { /* sin almacenamiento */ }
+let aiRequestInFlight = false;
+let aiRequestQueue = Promise.resolve();
+const aiActivityListeners = new Set();
+
+// nextSlotAt: momento a partir del cual se puede enviar la siguiente petición
+export function getAiActivity() {
+  return { inFlight: aiRequestInFlight, nextSlotAt: lastAiResponseAt + AI_COOLDOWN_MS };
+}
+
+export function subscribeAiActivity(listener) {
+  aiActivityListeners.add(listener);
+  return () => aiActivityListeners.delete(listener);
+}
+
+function emitAiActivity() {
+  const snapshot = getAiActivity();
+  aiActivityListeners.forEach((listener) => {
+    try { listener(snapshot); } catch { /* un oyente roto no frena a los demás */ }
+  });
+}
+
+// La pausa aplica a Groq y a la función de servidor (que también usa Groq)
+function needsAiCooldown(apiKey) {
+  const key = (apiKey || DEFAULT_API_KEY).trim();
+  return !key || detectAiProvider(key) === 'groq';
+}
+
+function createAbortError() {
+  const err = new Error('Petición cancelada.');
+  err.name = 'AbortError';
+  return err;
+}
+
+async function requestCompletion(options) {
+  if (!needsAiCooldown(options.apiKey)) return requestCompletionNow(options);
+
+  const run = aiRequestQueue.then(async () => {
+    const wait = lastAiResponseAt + AI_COOLDOWN_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    // Una pre-generación descartada mientras esperaba su turno no gasta la petición
+    if (options.signal?.aborted) throw createAbortError();
+
+    aiRequestInFlight = true;
+    emitAiActivity();
+    try {
+      return await requestCompletionNow(options);
+    } finally {
+      aiRequestInFlight = false;
+      lastAiResponseAt = Date.now();
+      try { localStorage.setItem(AI_LAST_RESPONSE_KEY, String(lastAiResponseAt)); } catch { /* sin almacenamiento */ }
+      emitAiActivity();
+    }
+  });
+
+  aiRequestQueue = run.catch(() => {});
+  return run;
+}
+
 // Envía un prompt al proveedor que corresponda y devuelve el texto de la respuesta.
-async function requestCompletion({ systemPrompt, userPrompt, apiKey, maxTokens = 2000, json = true, temperature = 0.2 }) {
+async function requestCompletionNow({ systemPrompt, userPrompt, apiKey, maxTokens = 2000, json = true, temperature = 0.2 }) {
   const activeKey = (apiKey || DEFAULT_API_KEY).trim();
 
   if (!activeKey) {
@@ -376,7 +443,8 @@ export async function generateSingleQuestion({
   difficulty = 'standard',
   topic = '',
   apiKey = getStoredAiKey(),
-  careerId = 'medicina'
+  careerId = 'medicina',
+  signal
 }) {
   const career = CAREERS[careerId] || CAREERS.medicina;
   const isMedicine = career.id === 'medicina';
@@ -414,7 +482,7 @@ ${promptTopic}
 REGLA CRÍTICA: En el campo "explanation" debes incluir OBLIGATORIAMENTE la JUSTIFICACIÓN DETALLADA de la respuesta correcta Y el DESCARTE TÉCNICO DE CADA DISTRACTOR (prohibido respuestas cortas).
 Genera DIRECTAMENTE el JSON completo con todas sus claves (question, options con A, B, C, D, correctAnswer, category, whyThisQuestion, explanation, pearl, references).`;
 
-  const rawContent = await requestCompletion({ systemPrompt, userPrompt, apiKey, maxTokens: 2000, json: true });
+  const rawContent = await requestCompletion({ systemPrompt, userPrompt, apiKey, maxTokens: 2000, json: true, signal });
 
   const defaultCategory = (category !== 'all' ? category : 'salud_publica');
   const parsed = parseResilientAiJson(rawContent, defaultCategory);
@@ -494,11 +562,7 @@ export async function generateExamBatch({
 
     question.number = i + 1;
     questions.push(question);
-
-    // Pausa breve para evitar limite de peticiones de la API
-    if (i < clampedTotal - 1) {
-      await new Promise(resolve => setTimeout(resolve, 800));
-    }
+    // La pausa entre la 1.ª y la 2.ª pregunta la pone la fila de peticiones (1 minuto con Groq)
   }
 
   return questions;

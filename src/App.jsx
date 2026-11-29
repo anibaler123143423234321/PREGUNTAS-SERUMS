@@ -13,6 +13,7 @@ import { AuthModal } from './components/Auth/AuthModal';
 import { AuthGate } from './components/Auth/AuthGate';
 import { AiExamGenerator } from './components/AiExamGenerator/AiExamGenerator';
 import { AcademiesRanking } from './components/AcademiesRanking/AcademiesRanking';
+import { HomeDashboard } from './components/HomeDashboard/HomeDashboard';
 import { QUESTIONS_DATA } from './data/questionsData';
 import { CAREERS } from './data/careers';
 import { CareerContext } from './context/CareerContext';
@@ -36,7 +37,8 @@ export function App() {
   const [fontSize, setFontSize] = useLocalStorage('serums_font_size', 1.05);
 
   // Navegacion y Seleccion de Modulos
-  const [activeTab, setActiveTab] = useState('exam');
+  // Al iniciar sesión se entra al panel de inicio
+  const [activeTab, setActiveTab] = useState('home');
   const [isDocsOpen, setIsDocsOpen] = useState(false);
   const [selectedYear, setSelectedYear] = useState('2026-II');
   const [showExportModal, setShowExportModal] = useState(false);
@@ -209,6 +211,12 @@ export function App() {
     setSelectedYear(yr);
   };
 
+  // Desde el inicio: abrir el simulacro con ese examen oficial ya elegido
+  const handleStartOfficialExam = (yr) => {
+    handleSelectYear(yr);
+    goToTab('exam');
+  };
+
   return (
     <CareerContext.Provider value={career}>
     <div className="app-container">
@@ -222,6 +230,10 @@ export function App() {
         isMobileMenuOpen={isMobileMenuOpen}
         onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
         career={career}
+        onGoHome={() => {
+          setIsDocsOpen(false);
+          goToTab('home');
+        }}
       />
 
       <NavigationBar
@@ -237,7 +249,7 @@ export function App() {
         onOpenDocs={() => setIsDocsOpen(true)}
       />
 
-      <main id="contenido" className="content-wrapper">
+      <main id="contenido" className={`content-wrapper ${activeTab === 'ai' ? 'is-fit' : ''}`}>
         {/* El simulacro queda montado al cambiar de módulo: no se pierden respuestas ni el cronómetro */}
         <div className="view-enter" hidden={activeTab !== 'exam'}>
           <ExamSimulator
@@ -258,6 +270,17 @@ export function App() {
 
         {activeTab !== 'exam' && (
           <div className="view-enter" key={activeTab}>
+            {activeTab === 'home' && (
+              <HomeDashboard
+                examHistory={examHistory}
+                mistakes={mistakes}
+                savedCount={Object.keys(savedQuestions).length}
+                bankCount={careerQuestions.length}
+                onGoToTab={goToTab}
+                onStartOfficialExam={handleStartOfficialExam}
+              />
+            )}
+
             {activeTab === 'tutor' && (
               <TutorMode
                 allQuestions={yearQuestions}

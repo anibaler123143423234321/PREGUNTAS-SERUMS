@@ -12,12 +12,19 @@ export function Header({
   isMobileMenuOpen,
   onToggleMobileMenu,
   career,
-  canExport = true
+  canExport = true,
+  onGoHome = () => {}
 }) {
   return (
     <header className="main-header" id="serums-main-header">
       <div className="header-inner">
-        <div className="brand-section">
+        <button
+          type="button"
+          className="brand-section brand-home-btn"
+          onClick={onGoHome}
+          aria-label="CODESOFT SERUMS: ir al inicio"
+          title="Ir al inicio"
+        >
           <div className="brand-logo" aria-hidden="true">
             <Stethoscope size={20} strokeWidth={2.25} />
           </div>
@@ -28,7 +35,7 @@ export function Header({
             </div>
             <p className="brand-subtitle">Medicina Humana · exámenes 2024-II a 2026-II</p>
           </div>
-        </div>
+        </button>
 
         <div className="header-controls">
           <div className="desktop-controls-group">

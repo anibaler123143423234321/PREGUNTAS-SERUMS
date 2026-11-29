@@ -1,8 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Sparkles, Cpu, RefreshCw, Key, Layers, CheckCircle2, Bookmark, Zap, Lightbulb, Clock, Target, ShieldCheck, Flame, Play, Tag, Database, Cloud, Check, AlertCircle, FileText, Image, Trash2, X, Download } from 'lucide-react';
+import { Sparkles, Cpu, RefreshCw, Key, Layers, CheckCircle2, Bookmark, Zap, Lightbulb, Clock, Target, ShieldCheck, Flame, Play, Tag, Database, Cloud, Check, AlertCircle, FileText, Image, Trash2, X, Download, ChevronDown, Ellipsis } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { CATEGORIES } from '../../data/categories';
-import { generateSingleQuestion, generateExamBatch, getAiProviderLabel, AI_KEY_STORAGE, DEFAULT_API_KEY } from '../../services/aiService';
+import { generateSingleQuestion, generateExamBatch, getAiProviderLabel, AI_KEY_STORAGE, DEFAULT_API_KEY, getAiActivity, subscribeAiActivity } from '../../services/aiService';
+import {
+  buildPrefetchKey,
+  discardPrefetch,
+  getPendingPrefetch,
+  getPrefetchState,
+  requestPrefetch,
+  subscribePrefetch,
+  takePrefetched
+} from '../../services/aiPrefetch';
 import { SERUMS_PEARLS_BY_CATEGORY, HIGH_YIELD_TOPIC_PILLS } from '../../data/serumsPearls';
 import {
   saveAiQuestionToCloud,
@@ -141,41 +150,103 @@ export function AiExamGenerator({
     };
   }, [isLoadingSingle, isGeneratingMini, activePearlsList]);
 
-  // Handle single question generation (generates, saves locally and syncs to Supabase Cloud)
+  // ---------- Ritmo de Groq y pre-generación de la siguiente pregunta ----------
+  // Opciones actuales: la pregunta pre-generada solo se usa si coincide con ellas
+  const generationParams = useMemo(() => ({
+    category: activeCategory,
+    difficulty: singleDifficulty,
+    topic: customTopic,
+    apiKey: activeKey,
+    careerId: career.id
+  }), [activeCategory, singleDifficulty, customTopic, activeKey, career.id]);
+  const prefetchKey = buildPrefetchKey(generationParams);
+
+  const [prefetch, setPrefetch] = useState(getPrefetchState);
+  useEffect(() => subscribePrefetch(setPrefetch), []);
+
+  const [aiActivity, setAiActivity] = useState(getAiActivity);
+  useEffect(() => subscribeAiActivity(setAiActivity), []);
+
+  // Reloj de la cuenta regresiva mientras Groq pide esperar
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    if (aiActivity.nextSlotAt <= Date.now()) return undefined;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= aiActivity.nextSlotAt) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [aiActivity.nextSlotAt]);
+
+  const cooldownLeft = aiActivity.inFlight ? 0 : Math.max(0, Math.ceil((aiActivity.nextSlotAt - now) / 1000));
+  const prefetchMatches = prefetch.key === prefetchKey;
+  const isPrefetchReady = prefetchMatches && prefetch.status === 'ready';
+  const isPrefetchPending = prefetchMatches && prefetch.status === 'pending';
+
+  // Muestra una pregunta nueva y la guarda en la nube si está configurada
+  const showNewQuestion = async (q) => {
+    setQuestionsHistory((prev) => {
+      const nextList = [...prev, q];
+      setCurrentIndex(nextList.length - 1);
+      return nextList;
+    });
+
+    // Tras un fallo de la pre-generación, la nueva pregunta abre paso a otro intento
+    if (getPrefetchState().status === 'error') discardPrefetch();
+
+    if (isSupabaseConfigured()) {
+      setCloudSyncStatus('saving');
+      const res = await saveAiQuestionToCloud(q);
+      setCloudSyncStatus(res.success ? 'saved' : 'error');
+    }
+  };
+
+  // Siguiente pregunta: la pre-generada si ya está lista; si va en camino, se espera; si no, se pide
   const handleGenerateNextQuestion = async () => {
-    setIsLoadingSingle(true);
     setSingleError('');
     setCloudSyncStatus(null);
-    try {
-      const q = await generateSingleQuestion({
-        category: activeCategory,
-        difficulty: singleDifficulty,
-        topic: customTopic,
-        apiKey: activeKey,
-        careerId: career.id
-      });
-      setQuestionsHistory((prev) => {
-        const nextList = [...prev, q];
-        setCurrentIndex(nextList.length - 1);
-        return nextList;
-      });
 
-      // Auto-guardado en Supabase Cloud si está configurado
-      if (isSupabaseConfigured()) {
-        setCloudSyncStatus('saving');
-        const res = await saveAiQuestionToCloud(q);
-        if (res.success) {
-          setCloudSyncStatus('saved');
-        } else {
-          setCloudSyncStatus('error');
-        }
+    const ready = takePrefetched(generationParams);
+    if (ready) {
+      showNewQuestion(ready);
+      return;
+    }
+
+    setIsLoadingSingle(true);
+    try {
+      let q = null;
+      const pending = getPendingPrefetch(generationParams);
+      if (pending) {
+        await pending.catch(() => null);
+        q = takePrefetched(generationParams);
       }
+      if (!q) {
+        discardPrefetch();
+        q = await generateSingleQuestion(generationParams);
+      }
+      setIsLoadingSingle(false);
+      await showNewQuestion(q);
     } catch (err) {
-      setSingleError(err.message || 'Error al generar la pregunta con IA.');
+      if (err?.name !== 'AbortError') {
+        setSingleError(err.message || 'Error al generar la pregunta con IA.');
+      }
     } finally {
       setIsLoadingSingle(false);
     }
   };
+
+  // Mientras se lee la última pregunta, preparar UNA más con las mismas opciones.
+  // No se reintenta sola tras un error: espera a la próxima pregunta o a un cambio de opciones.
+  const isAtLastQuestion = questionsHistory.length > 0 && currentIndex === questionsHistory.length - 1;
+  useEffect(() => {
+    if (!isAtLastQuestion || isLoadingSingle || isGeneratingMini) return undefined;
+    const current = getPrefetchState();
+    if (current.key === prefetchKey && current.status !== 'idle') return undefined;
+    // Pequeña espera para no pedir con cada letra que se escribe en "Tema"
+    const timer = setTimeout(() => requestPrefetch(generationParams), 900);
+    return () => clearTimeout(timer);
+  }, [isAtLastQuestion, isLoadingSingle, isGeneratingMini, prefetchKey, prefetch.status, generationParams]);
 
   const handleNext = () => {
     if (currentIndex < questionsHistory.length - 1) {
@@ -280,6 +351,8 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
 
   // Handle safe Mini Reto generation (Strictly 2 questions to protect free credits)
   const handleGenerateMiniChallenge = async () => {
+    // El mini reto tiene prioridad: la pre-generación que aún espera turno se cancela sin gastar petición
+    discardPrefetch();
     setIsGeneratingMini(true);
     setSingleError('');
     try {
@@ -304,646 +377,463 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     }
   };
 
+  // Área de la pregunta: en escritorio y tablet tiene su propio scroll para que todo quepa en una pantalla
+  const questionScrollRef = useRef(null);
+  const moreMenuRef = useRef(null);
+  const isBusy = isLoadingSingle || isGeneratingMini;
+  const currentQuestion = questionsHistory[currentIndex] || null;
+  const isGroqProvider = !activeKey || activeKey.startsWith('gsk_');
+
+  useEffect(() => {
+    questionScrollRef.current?.scrollTo({ top: 0 });
+  }, [currentIndex, questionsHistory.length]);
+
+  // La ventana de claves se cierra con Esc
+  useEffect(() => {
+    if (!showKeyConfig) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setShowKeyConfig(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showKeyConfig]);
+
+  // El menú "Más" se cierra al tocar fuera o con Esc
+  useEffect(() => {
+    const closeIfOutside = (e) => {
+      const menu = moreMenuRef.current;
+      if (menu?.open && !menu.contains(e.target)) menu.open = false;
+    };
+    const closeOnEscape = (e) => {
+      if (e.key === 'Escape' && moreMenuRef.current?.open) moreMenuRef.current.open = false;
+    };
+    document.addEventListener('mousedown', closeIfOutside);
+    document.addEventListener('touchstart', closeIfOutside, { passive: true });
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeIfOutside);
+      document.removeEventListener('touchstart', closeIfOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+
+  const runMenuAction = (action) => () => {
+    if (moreMenuRef.current) moreMenuRef.current.open = false;
+    action();
+  };
+
+  // Tras responder, acercar la justificación dentro del área con scroll propio
+  const revealFeedback = () => {
+    requestAnimationFrame(() => {
+      const box = questionScrollRef.current;
+      if (!box || getComputedStyle(box).overflowY !== 'auto') return;
+      const panel = box.querySelector('.feedback-panel');
+      if (!panel) return;
+      const offset = panel.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      box.scrollTo({ top: box.scrollTop + offset - 16, behavior: reduce ? 'auto' : 'smooth' });
+    });
+  };
+
+  const handleDownloadJson = () => {
+    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(questionsHistory, null, 2));
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.setAttribute('href', dataStr);
+    downloadAnchor.setAttribute('download', `preguntas_ia_serums_${Date.now()}.json`);
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+  };
+
+  // El botón "Siguiente" cuenta cómo va la pregunta que se prepara en segundo plano
+  let nextButtonLabel = 'Siguiente';
+  if (currentIndex >= questionsHistory.length - 1) {
+    if (isPrefetchReady) nextButtonLabel = 'Siguiente pregunta';
+    else if (isPrefetchPending && cooldownLeft > 0) nextButtonLabel = `Siguiente en ${cooldownLeft}s`;
+    else if (isPrefetchPending) nextButtonLabel = 'Preparando la siguiente…';
+    else nextButtonLabel = 'Generar la siguiente';
+  }
+
+  const cloudStatusLabel = {
+    saving: 'Guardando en la nube…',
+    saved: 'Guardada en la nube',
+    error: 'No se pudo guardar en la nube'
+  }[cloudSyncStatus];
+
   return (
-    <div className="ai-exam-generator-view" id="ai-exam-generator-view" style={{ maxWidth: '1360px', margin: '0 auto' }}>
-      
-      {/* Configuration Dropdown (Groq / Gemini / NVIDIA & Supabase Cloud) */}
+    <div className="ai-workspace" id="ai-exam-generator-view">
+
+      {/* Claves de IA y Supabase: ventana aparte para no empujar el contenido */}
       {showKeyConfig && (
-        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-lg)', padding: '1.25rem', marginBottom: '1.25rem', animation: 'fadeIn 0.25s ease-in-out', boxShadow: 'var(--shadow-md)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <h4 style={{ fontSize: '0.95rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 600, color: 'var(--text-main)' }}>
-              <Key size={17} color="var(--primary)" />
-              <span>Claves de IA y base de datos</span>
-            </h4>
-            <button
-              type="button"
-              className="action-btn-sm"
-              onClick={() => setShowDocs(true)}
-              style={{ fontSize: '0.8125rem', padding: '0.25rem 0.65rem', background: 'var(--primary-light)', borderColor: 'var(--primary)', color: 'var(--primary)', fontWeight: 600 }}
-            >
-              Ver cuotas y documentación
-            </button>
-          </div>
-
-          {/* AI Engine Key */}
-          <div style={{ marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-              <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                1. Clave de Motor de IA (Groq Cloud recomendada):
-              </label>
-              <a
-                href="https://console.groq.com/keys"
-                target="_blank"
-                rel="noreferrer"
-                style={{ fontSize: '0.8125rem', color: 'var(--primary)', textDecoration: 'underline', fontWeight: 600 }}
-              >
-                Obtener una clave gratis de Groq
-              </a>
-            </div>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={DEFAULT_API_KEY
-                ? `Déjalo vacío para usar la clave del .env (${getAiProviderLabel(DEFAULT_API_KEY)})`
-                : 'Pega tu clave de Groq (gsk_...), Gemini (AIzaSy...) o NVIDIA (nvapi-...)'}
-              style={{ width: '100%', padding: '0.5rem 0.75rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', color: 'var(--text-main)', fontSize: '0.84rem' }}
-            />
-          </div>
-
-          {/* Supabase Cloud Configuration */}
-          <div style={{ padding: '0.9rem', background: 'var(--primary-light)', border: '1px solid color-mix(in oklab, var(--primary) 34%, transparent)', borderRadius: 'var(--radius-md)', marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <Cloud size={15} color="var(--primary)" />
-                <span>2. Base de Datos Supabase (PostgreSQL Cloud):</span>
-              </label>
-              <span style={{ fontSize: '0.8125rem', color: 'var(--primary)', fontWeight: 600 }}>Tabla: preguntas_ia</span>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.6rem', marginBottom: '0.6rem' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.8125rem', color: 'var(--text-muted)', marginBottom: '0.2rem', fontWeight: 600 }}>Project URL:</label>
-                <input
-                  type="text"
-                  value={supabaseUrl}
-                  onChange={(e) => setSupabaseUrl(e.target.value)}
-                  placeholder="https://xyzcompany.supabase.co"
-                  style={{ width: '100%', padding: '0.45rem 0.7rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-xs)', color: 'var(--text-main)', fontSize: '0.8125rem' }}
-                />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.8125rem', color: 'var(--text-muted)', marginBottom: '0.2rem', fontWeight: 600 }}>Anon Public API Key (Token):</label>
-                <input
-                  type="password"
-                  value={supabaseKey}
-                  onChange={(e) => setSupabaseKey(e.target.value)}
-                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
-                  style={{ width: '100%', padding: '0.45rem 0.7rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-xs)', color: 'var(--text-main)', fontSize: '0.8125rem' }}
-                />
-              </div>
-            </div>
-
-            {/* Test result feedback */}
-            {supabaseTestResult && (
-              <div style={{ padding: '0.45rem 0.75rem', borderRadius: 'var(--radius-xs)', fontSize: '0.8125rem', marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.45rem', background: supabaseTestResult.success ? 'var(--success-bg)' : 'var(--danger-bg)', color: supabaseTestResult.success ? 'var(--success)' : 'var(--danger)', border: supabaseTestResult.success ? '1px solid var(--success-border)' : '1px solid var(--danger-border)', fontWeight: 600 }}>
-                {supabaseTestResult.success ? <Check size={14} /> : <AlertCircle size={14} />}
-                <span>{supabaseTestResult.message}</span>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem' }}>
-              <button
-                type="button"
-                className="action-btn-sm"
-                onClick={handleTestSupabase}
-                disabled={isTestingSupabase}
-                style={{ fontSize: '0.8125rem', padding: '0.35rem 0.7rem' }}
-              >
-                {isTestingSupabase ? <RefreshCw size={12} className="animate-spin" /> : <Cloud size={12} />}
-                <span>Probar la conexión</span>
+        <div className="modal-backdrop" onClick={() => setShowKeyConfig(false)}>
+          <div
+            className="modal-content ai-keys-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ai-keys-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ai-keys-head">
+              <h2 id="ai-keys-title" className="ai-keys-title">
+                <Key size={18} />
+                <span>Claves de IA y base de datos</span>
+              </h2>
+              <button type="button" className="tool-icon-btn" onClick={() => setShowKeyConfig(false)} aria-label="Cerrar" title="Cerrar">
+                <X size={18} />
               </button>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-            <button className="btn-secondary" onClick={() => setShowKeyConfig(false)} style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}>
-              Cancelar
-            </button>
-            <button className="btn-primary" onClick={handleSaveSupabaseConfig} style={{ padding: '0.45rem 1.25rem', fontSize: '0.82rem', fontWeight: 600 }}>
-              Guardar la configuración
-            </button>
+            <div className="ai-keys-section">
+              <div className="ai-keys-row">
+                <label htmlFor="ai-key-input" className="ai-field-label">1. Clave del motor de IA</label>
+                <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="ai-keys-link">
+                  Obtener una clave gratis de Groq
+                </a>
+              </div>
+              <input
+                id="ai-key-input"
+                type="password"
+                className="ai-input"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={DEFAULT_API_KEY
+                  ? `Déjalo vacío para usar la clave del .env (${getAiProviderLabel(DEFAULT_API_KEY)})`
+                  : 'Pega tu clave de Groq (gsk_...), Gemini (AIzaSy...) o NVIDIA (nvapi-...)'}
+              />
+            </div>
+
+            <div className="ai-keys-section ai-keys-cloud">
+              <div className="ai-keys-row">
+                <span className="ai-field-label">
+                  <Cloud size={15} />
+                  <span>2. Base de datos Supabase</span>
+                </span>
+                <span className="ai-keys-hint">Tabla: preguntas_ia</span>
+              </div>
+
+              <div className="ai-keys-grid">
+                <div>
+                  <label htmlFor="ai-supabase-url" className="ai-keys-sublabel">Project URL</label>
+                  <input
+                    id="ai-supabase-url"
+                    type="text"
+                    className="ai-input"
+                    value={supabaseUrl}
+                    onChange={(e) => setSupabaseUrl(e.target.value)}
+                    placeholder="https://xyzcompany.supabase.co"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ai-supabase-key" className="ai-keys-sublabel">Anon public key</label>
+                  <input
+                    id="ai-supabase-key"
+                    type="password"
+                    className="ai-input"
+                    value={supabaseKey}
+                    onChange={(e) => setSupabaseKey(e.target.value)}
+                    placeholder="sb_publishable_... o eyJhbGciOi..."
+                  />
+                </div>
+              </div>
+
+              {supabaseTestResult && (
+                <div className={`ai-keys-result ${supabaseTestResult.success ? 'is-ok' : 'is-error'}`}>
+                  {supabaseTestResult.success ? <Check size={14} /> : <AlertCircle size={14} />}
+                  <span>{supabaseTestResult.message}</span>
+                </div>
+              )}
+
+              <div className="ai-keys-actions-inline">
+                <button type="button" className="action-btn-sm" onClick={handleTestSupabase} disabled={isTestingSupabase}>
+                  {isTestingSupabase ? <RefreshCw size={13} className="animate-spin" /> : <Cloud size={13} />}
+                  <span>Probar la conexión</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="ai-keys-footer">
+              <button type="button" className="ai-keys-docs" onClick={() => setShowDocs(true)}>
+                Ver cuotas y documentación
+              </button>
+              <div className="ai-keys-footer-buttons">
+                <button type="button" className="btn-secondary" onClick={() => setShowKeyConfig(false)}>
+                  Cancelar
+                </button>
+                <button type="button" className="btn-primary" onClick={handleSaveSupabaseConfig}>
+                  Guardar
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* 2-Column Responsive Layout: Sidebar on Desktop, Stacked on Mobile */}
-      <div className="ai-generator-grid-layout">
-        
-        {/* ================= LEFT SIDEBAR (Controls & Filters) ================= */}
-        <aside className="ai-left-sidebar-card">
-          
-          {/* Header info in Sidebar */}
-          <div style={{ marginBottom: '1rem', paddingBottom: '0.85rem', borderBottom: '1px solid var(--border-subtle)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  padding: '0.2rem 0.55rem',
-                  background: !activeKey || activeKey.startsWith('gsk_') ? 'var(--success-bg)' : 'var(--primary-light)',
-                  color: !activeKey || activeKey.startsWith('gsk_') ? 'var(--success)' : 'var(--primary)',
-                  border: !activeKey || activeKey.startsWith('gsk_') ? '1px solid var(--success-border)' : '1px solid color-mix(in oklab, var(--primary) 34%, transparent)',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600
-                }}
-              >
-                <Zap size={12} className="animate-pulse" />
-                <span>{getAiProviderLabel(activeKey)}</span>
-              </div>
+      {/* ================= BARRA DE OPCIONES (una sola fila) ================= */}
+      <section className="ai-bar" aria-label="Opciones del generador">
+        <div className="ai-bar-title">
+          <span className="ai-bar-icon" aria-hidden="true"><Sparkles size={16} /></span>
+          <h1 className="ai-bar-name">Generador IA</h1>
+          <span className={`ai-provider ${isGroqProvider ? 'is-groq' : ''}`} title="Motor de IA en uso">
+            <Zap size={11} />
+            <span>{getAiProviderLabel(activeKey)}</span>
+          </span>
+          {isCloudEnabled && cloudStatusLabel && (
+            <span className={`ai-cloud-dot is-${cloudSyncStatus}`} role="status" title={cloudStatusLabel} aria-label={cloudStatusLabel}>
+              {cloudSyncStatus === 'saving' && <RefreshCw size={14} className="animate-spin" />}
+              {cloudSyncStatus === 'saved' && <Cloud size={14} />}
+              {cloudSyncStatus === 'error' && <AlertCircle size={14} />}
+            </span>
+          )}
+        </div>
 
-              <button
-                type="button"
-                className="action-btn-sm"
-                onClick={() => setShowKeyConfig(!showKeyConfig)}
-                style={{
-                  background: showKeyConfig ? 'var(--primary)' : 'var(--bg-surface)',
-                  color: showKeyConfig ? 'var(--on-accent)' : 'var(--text-main)',
-                  border: '1px solid var(--border-medium)',
-                  fontSize: '0.8125rem',
-                  padding: '0.25rem 0.55rem',
-                  borderRadius: 'var(--radius-sm)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-                title="Configurar claves de IA y Supabase Cloud"
-              >
-                <Key size={12} />
-                <span>{showKeyConfig ? 'Ocultar claves' : 'Claves'}</span>
-              </button>
+        <div className="ai-control ai-control-area">
+          <Layers size={15} className="ai-control-icon" aria-hidden="true" />
+          <select
+            className="ai-select"
+            aria-label="Área del temario"
+            title="Área del temario"
+            value={activeCategory}
+            onChange={(e) => setSingleCategory(e.target.value)}
+            disabled={isBusy}
+          >
+            {visibleCategories.map((c) => (
+              <option key={c.id} value={c.id}>{c.id === 'all' ? 'Todas las áreas' : (c.shortName || c.name)}</option>
+            ))}
+          </select>
+          <ChevronDown size={15} className="ai-control-chevron" aria-hidden="true" />
+        </div>
+
+        <div className="ai-control ai-control-diff">
+          <Target size={15} className="ai-control-icon" aria-hidden="true" />
+          <select
+            className="ai-select"
+            aria-label="Dificultad"
+            title="Dificultad"
+            value={singleDifficulty}
+            onChange={(e) => setSingleDifficulty(e.target.value)}
+            disabled={isBusy}
+          >
+            {DIFFICULTY_OPTIONS.map((d) => (
+              <option key={d.id} value={d.id}>{d.label}</option>
+            ))}
+          </select>
+          <ChevronDown size={15} className="ai-control-chevron" aria-hidden="true" />
+        </div>
+
+        <div className="ai-control ai-control-topic">
+          <Tag size={15} className="ai-control-icon" aria-hidden="true" />
+          <input
+            type="text"
+            className="ai-select ai-topic-input"
+            list="ai-topic-suggestions"
+            aria-label="Tema (opcional)"
+            placeholder="Tema (opcional)"
+            value={customTopic}
+            onChange={(e) => setCustomTopic(e.target.value.slice(0, 80))}
+            disabled={isBusy}
+          />
+          <datalist id="ai-topic-suggestions">
+            {topicPills.map((p, pIdx) => (
+              <option key={pIdx} value={p.topic}>{p.label}</option>
+            ))}
+          </datalist>
+          {customTopic && (
+            <button type="button" className="ai-topic-clear" onClick={() => setCustomTopic('')} aria-label="Borrar el tema" title="Borrar el tema">
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="ai-bar-actions">
+        <button
+          id="btn-generate-ai-single"
+          type="button"
+          className="btn-primary ai-generate-btn"
+          onClick={handleGenerateNextQuestion}
+          disabled={isBusy}
+        >
+          {isLoadingSingle ? (
+            <>
+              <PulseRadarLoader size={16} color="currentColor" />
+              <span>{cooldownLeft > 0 ? `En ${cooldownLeft}s…` : `Redactando… ${elapsedSeconds}s`}</span>
+            </>
+          ) : (
+            <>
+              <Sparkles size={16} />
+              <span>Generar pregunta</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="btn-secondary ai-mini-btn"
+          onClick={handleGenerateMiniChallenge}
+          disabled={isBusy}
+          title="Mini reto: 2 preguntas en el simulacro"
+          aria-label="Mini reto: 2 preguntas en el simulacro"
+        >
+          {isGeneratingMini ? (
+            <>
+              <PulseRadarLoader size={15} color="var(--primary)" />
+              <span className="ai-mini-label">Generando…</span>
+            </>
+          ) : (
+            <>
+              <Layers size={15} />
+              <span className="ai-mini-label">Mini reto</span>
+            </>
+          )}
+        </button>
+
+        <details className="ai-more" ref={moreMenuRef}>
+          <summary className="ai-more-btn" aria-label="Más opciones" title="Más opciones">
+            <Ellipsis size={18} />
+          </summary>
+          <div className="ai-more-menu">
+            {currentQuestion && (
+              <>
+                <button type="button" className="ai-more-item" onClick={runMenuAction(() => handleDownloadTxt(currentQuestion))}>
+                  <FileText size={15} />
+                  <span>Descargar en texto (.txt)</span>
+                </button>
+                <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadPng)} disabled={isExportingPng}>
+                  {isExportingPng ? <RefreshCw size={15} className="animate-spin" /> : <Image size={15} />}
+                  <span>Descargar como imagen (.png)</span>
+                </button>
+                <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadJson)}>
+                  <Download size={15} />
+                  <span>Descargar la sesión (.json)</span>
+                </button>
+                <button type="button" className="ai-more-item is-danger" onClick={runMenuAction(handleClearQuestion)} disabled={isBusy}>
+                  <Trash2 size={15} />
+                  <span>Limpiar ({questionsHistory.length} {questionsHistory.length === 1 ? 'pregunta' : 'preguntas'})</span>
+                </button>
+                <span className="ai-more-sep" aria-hidden="true" />
+              </>
+            )}
+            <button type="button" className="ai-more-item" onClick={runMenuAction(() => setShowKeyConfig(true))}>
+              <Key size={15} />
+              <span>Claves de IA y base de datos</span>
+            </button>
+          </div>
+        </details>
+        </div>
+      </section>
+
+      {/* ================= ÁREA DE LA PREGUNTA ================= */}
+      <section className="ai-stage" aria-label="Pregunta generada">
+
+        {isBusy && (
+          <div className={`ai-status-card ${currentQuestion ? '' : 'is-standalone'}`} role="status">
+            <div className="ai-status-top">
+              <span className="ai-status-title">
+                <Zap size={18} className="animate-pulse" />
+                <span>
+                  {cooldownLeft > 0
+                    ? `Pausa de Groq: ${isGeneratingMini ? 'la siguiente pregunta del mini reto' : 'tu pregunta'} se pedirá en ${cooldownLeft}s`
+                    : isGeneratingMini
+                      ? 'La IA está armando tu mini reto…'
+                      : `La IA está redactando tu pregunta de ${career.shortName}…`}
+                </span>
+              </span>
+              <span className="ai-status-time">
+                <Clock size={14} />
+                <span>{cooldownLeft > 0 ? `${cooldownLeft}s` : `${elapsedSeconds}s`}</span>
+              </span>
             </div>
-
-            <h1 style={{ fontSize: '1.125rem', fontWeight: 600, margin: '0 0 0.15rem 0', color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
-              Preguntas nuevas con IA
-            </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', margin: 0, lineHeight: 1.35 }}>
-              Casos clínicos inéditos de {career.name}, según la normativa del MINSA.
+            {cooldownLeft > 0 && (
+              <p className="ai-status-note">
+                El plan gratuito de Groq admite una pregunta por minuto. Mientras lees, la app prepara la siguiente por ti.
+              </p>
+            )}
+            <p className="ai-status-pearl">
+              <Lightbulb size={16} />
+              <span><strong>Perla para el examen: </strong>{activePearlsList[tipIndex % activePearlsList.length]}</span>
             </p>
           </div>
+        )}
 
-          {/* Step 1: Specialty Pills */}
-          <div style={{ marginBottom: '1rem' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem', color: 'var(--text-main)', marginBottom: '0.45rem', fontWeight: 600 }}>
-              <Layers size={14} color="var(--primary)" />
-              <span>1. Área del temario</span>
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem' }}>
-              {visibleCategories.map((c) => {
-                const isSelected = activeCategory === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    onClick={() => setSingleCategory(c.id)}
-                    disabled={isLoadingSingle || isGeneratingMini}
-                    style={{
-                      padding: '0.35rem 0.5rem',
-                      borderRadius: 'var(--radius-sm)',
-                      fontSize: '0.8125rem',
-                      fontWeight: 600,
-                      background: isSelected ? 'var(--primary)' : 'var(--bg-surface)',
-                      color: isSelected ? 'var(--on-accent)' : 'var(--text-secondary)',
-                      border: isSelected ? '1px solid var(--primary)' : '1px solid var(--border-medium)',
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      transition: 'all 0.15s ease',
-                      boxShadow: 'none'
-                    }}
-                  >
-                    {c.shortName || c.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Step 2: Complexity */}
-          <div style={{ marginBottom: '1rem' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem', color: 'var(--text-main)', marginBottom: '0.45rem', fontWeight: 600 }}>
-              <Target size={14} color="var(--primary)" />
-              <span>2. Dificultad</span>
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              {DIFFICULTY_OPTIONS.map((d) => {
-                const Icon = d.icon;
-                const isSelected = singleDifficulty === d.id;
-                return (
-                  <button
-                    key={d.id}
-                    onClick={() => setSingleDifficulty(d.id)}
-                    disabled={isLoadingSingle || isGeneratingMini}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      padding: '0.45rem 0.65rem',
-                      borderRadius: 'var(--radius-sm)',
-                      fontSize: '0.8125rem',
-                      fontWeight: 600,
-                      background: isSelected ? 'var(--primary-light)' : 'var(--bg-surface)',
-                      color: isSelected ? 'var(--primary)' : 'var(--text-secondary)',
-                      border: isSelected ? '1.5px solid var(--primary)' : '1px solid var(--border-medium)',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <Icon size={14} style={{ flexShrink: 0 }} />
-                    <span>{d.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Step 3: Custom Topic & Quick Pills */}
-          <div style={{ marginBottom: '1.15rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem', color: 'var(--text-main)', fontWeight: 600 }}>
-                <Tag size={14} color="var(--primary)" />
-                <span>3. Tema (opcional)</span>
-              </label>
-              {customTopic && (
-                <button
-                  onClick={() => setCustomTopic('')}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--danger)', fontSize: '0.8125rem', cursor: 'pointer', padding: 0, fontWeight: 600 }}
-                >
-                  Borrar
-                </button>
-              )}
-            </div>
-            <input
-              type="text"
-              placeholder={isMedicine ? 'ej. Dengue signos alarma, Zuspan, NTS Anemia...' : `ej. ${career.topics.slice(0, 2).map((t) => t.label).join(', ')}...`}
-              value={customTopic}
-              onChange={(e) => setCustomTopic(e.target.value.slice(0, 80))}
-              disabled={isLoadingSingle || isGeneratingMini}
-              style={{ width: '100%', padding: '0.45rem 0.65rem', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', color: 'var(--text-main)', fontSize: '0.8125rem', outline: 'none', marginBottom: '0.45rem' }}
-            />
-
-            {/* Quick Pills */}
-            <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-              {topicPills.map((p, pIdx) => {
-                const isPillActive = customTopic === p.topic;
-                return (
-                  <button
-                    key={pIdx}
-                    type="button"
-                    onClick={() => setCustomTopic(isPillActive ? '' : sanitizeInput(p.topic, { maxLength: 80 }))}
-                    disabled={isLoadingSingle || isGeneratingMini}
-                    style={{
-                      padding: '0.18rem 0.45rem',
-                      fontSize: '0.8125rem',
-                      borderRadius: 'var(--radius-full)',
-                      background: isPillActive ? 'var(--primary-light)' : 'var(--bg-surface)',
-                      color: isPillActive ? 'var(--primary)' : 'var(--text-secondary)',
-                      border: isPillActive ? '1px solid var(--primary)' : '1px solid var(--border-subtle)',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      fontWeight: isPillActive ? 600 : 500
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Action Buttons in Sidebar */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border-subtle)' }}>
-            <button
-              id="btn-generate-ai-single"
-              className="btn-primary"
-              onClick={handleGenerateNextQuestion}
-              disabled={isLoadingSingle || isGeneratingMini}
-              style={{
-                width: '100%',
-                padding: '0.65rem 1rem',
-                fontSize: '0.88rem',
-                fontWeight: 600,
-                borderRadius: 'var(--radius-md)',
-                boxShadow: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.45rem'
-              }}
-            >
-              {isLoadingSingle ? (
-                <>
-                  <PulseRadarLoader size={18} color="currentColor" />
-                  <span>Redactando ({elapsedSeconds}s)...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles size={16} />
-                  <span>Generar una pregunta</span>
-                </>
-              )}
-            </button>
-
-            <button
-              className="btn-secondary"
-              onClick={handleGenerateMiniChallenge}
-              disabled={isLoadingSingle || isGeneratingMini}
-              style={{ width: '100%', padding: '0.55rem 1rem', fontSize: '0.8125rem', fontWeight: 600, borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
-              title="Genera un reto corto de 2 preguntas de simulación"
-            >
-              {isGeneratingMini ? (
-                <>
-                  <PulseRadarLoader size={16} color="var(--primary)" />
-                  <span>Generando el mini reto…</span>
-                </>
-              ) : (
-                <>
-                  <Layers size={14} />
-                  <span>Mini reto de 2 preguntas</span>
-                </>
-              )}
-            </button>
-
-            {questionsHistory.length > 0 && (
-              <button
-                type="button"
-                className="action-btn-sm"
-                onClick={handleClearAiSession}
-                disabled={isLoadingSingle || isGeneratingMini}
-                style={{ width: '100%', background: 'transparent', borderColor: 'var(--border-medium)', color: 'var(--text-muted)', fontSize: '0.8125rem', padding: '0.4rem', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem' }}
-              >
-                <RefreshCw size={12} />
-                <span>Reiniciar Sesión ({questionsHistory.length} generadas)</span>
-              </button>
-            )}
-          </div>
-        </aside>
-
-
-        {/* ================= RIGHT MAIN CLINICAL AREA ================= */}
-        <main className="ai-main-content" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: 0 }}>
-          
-          {/* Live Loading Radar / Timer Card */}
-          {(isLoadingSingle || isGeneratingMini) && (
-            <div style={{ padding: '1.25rem', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm)', animation: 'fadeIn 0.3s ease-in' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--primary)', fontWeight: 600, fontSize: '0.92rem' }}>
-                  <Zap size={20} className="animate-pulse" />
-                  <span>La IA está redactando tu pregunta de {career.shortName}...</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.8125rem', background: 'var(--bg-surface)', padding: '0.25rem 0.65rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)', fontWeight: 600 }}>
-                  <Clock size={14} color="var(--primary)" />
-                  <span>Tiempo transcurrido: {elapsedSeconds}s</span>
-                </div>
-              </div>
-
-              {/* Rotating Medical Flash Tip */}
-              <div style={{ background: 'var(--bg-surface)', padding: '0.85rem 1.1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'flex-start', gap: '0.6rem' }}>
-                <Lightbulb size={18} color="var(--warning)" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <p style={{ fontSize: '0.84rem', color: 'var(--text-main)', margin: 0, lineHeight: 1.5 }}>
-                  <strong style={{ color: 'var(--warning)' }}>Perla para el examen: </strong>
-                  <span>{activePearlsList[tipIndex % activePearlsList.length]}</span>
+        {singleError && (
+          <div className="ai-error-card" role="alert">
+            <div className="ai-error-text">
+              <AlertCircle size={18} />
+              <div>
+                <strong>No pudimos generar la pregunta</strong>
+                <p>
+                  {singleError.includes('<!DOCTYPE') || singleError.includes('404') || singleError.includes('Page not found')
+                    ? 'Fallo temporal de conexión con el servidor de IA. Intenta otra vez.'
+                    : singleError}
                 </p>
               </div>
             </div>
-          )}
+            <button type="button" className="btn-danger ai-error-retry" onClick={handleGenerateNextQuestion} disabled={isBusy}>
+              <RefreshCw size={14} />
+              <span>Intentar otra vez</span>
+            </button>
+          </div>
+        )}
 
-          {/* Friendly Error Card with Retry Button */}
-          {singleError && (
-            <div
-              style={{
-                padding: '1rem 1.25rem',
-                background: 'var(--danger-bg)',
-                border: '1px solid var(--danger-border)',
-                borderRadius: 'var(--radius-lg)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '0.85rem',
-                animation: 'fadeIn 0.25s ease'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', maxWidth: '650px' }}>
-                <AlertCircle size={20} color="var(--danger)" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <div>
-                  <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--danger)', marginBottom: '0.2rem' }}>
-                    No pudimos generar la pregunta
-                  </strong>
-                  <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    {singleError.includes('<!DOCTYPE') || singleError.includes('404') || singleError.includes('Page not found')
-                      ? 'Fallo temporal de conexión con el servidor de IA. Presiona "Reintentar Ahora".'
-                      : singleError}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={handleGenerateNextQuestion}
-                style={{
-                  background: 'var(--danger)',
-                  color: 'var(--on-accent)',
-                  border: 'none',
-                  padding: '0.5rem 1.1rem',
-                  borderRadius: 'var(--radius-sm)',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  boxShadow: 'none'
+        {currentQuestion ? (
+          <div className="ai-question-scroll" ref={questionScrollRef}>
+            {/* Contenedor que se exporta como PNG */}
+            <div ref={questionCardRef} className="ai-question-capture">
+              <QuestionCard
+                question={currentQuestion}
+                currentIndex={currentIndex}
+                totalQuestions={questionsHistory.length}
+                selectedOption={userAnswersMap[currentQuestion.id]}
+                onSelectOption={(letter) => {
+                  setUserAnswersMap((prev) => ({
+                    ...prev,
+                    [currentQuestion.id]: letter
+                  }));
+                  revealFeedback();
                 }}
-              >
-                <RefreshCw size={14} />
-                <span>Intentar otra vez</span>
-              </button>
+                onNext={handleNext}
+                onPrev={handlePrev}
+                isFlagged={false}
+                onToggleFlag={() => {}}
+                isSaved={!!savedQuestions[currentQuestion.id]}
+                onToggleSave={() => onToggleSave(currentQuestion)}
+                fontSize={fontSize}
+                showInstantFeedback={true}
+                allowInfiniteNext={true}
+                nextButtonLabel={nextButtonLabel}
+                isLoadingNext={isLoadingSingle}
+              />
             </div>
-          )}
-
-          {/* Generated Question Display */}
-          {questionsHistory.length > 0 && questionsHistory[currentIndex] ? (
-            <div style={{ animation: 'fadeIn 0.3s ease-in-out' }}>
-              
-              {/* Action Toolbar: Downloads (.txt, .png, .json), Cloud Sync & Clear Button */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', gap: '0.4rem', flexWrap: 'wrap', background: 'var(--bg-card)', padding: '0.5rem 0.85rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)', boxShadow: 'var(--shadow-sm)' }}>
-                {/* Download Actions */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="action-btn-sm"
-                    onClick={() => handleDownloadTxt(questionsHistory[currentIndex])}
-                    style={{ fontSize: '0.8125rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 600 }}
-                    title="Descargar esta pregunta en archivo de texto (.txt)"
-                  >
-                    <FileText size={13} color="var(--primary)" />
-                    <span>Descargar .txt</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="action-btn-sm"
-                    onClick={handleDownloadPng}
-                    disabled={isExportingPng}
-                    style={{ fontSize: '0.8125rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 600 }}
-                    title="Descargar captura en imagen PNG de alta resolución"
-                  >
-                    {isExportingPng ? <RefreshCw size={13} className="animate-spin" /> : <Image size={13} color="var(--success)" />}
-                    <span>{isExportingPng ? 'Generando...' : 'Descargar .png'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="action-btn-sm"
-                    onClick={() => {
-                      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(questionsHistory, null, 2));
-                      const downloadAnchor = document.createElement('a');
-                      downloadAnchor.setAttribute("href", dataStr);
-                      downloadAnchor.setAttribute("download", `preguntas_ia_serums_${Date.now()}.json`);
-                      document.body.appendChild(downloadAnchor);
-                      downloadAnchor.click();
-                      downloadAnchor.remove();
-                    }}
-                    style={{ fontSize: '0.8125rem', padding: '0.3rem 0.65rem', background: 'var(--bg-surface)', borderColor: 'var(--border-medium)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
-                    title="Descargar sesión en JSON"
-                  >
-                    <Download size={13} />
-                    <span>Sesión .json</span>
-                  </button>
-                </div>
-
-                {/* Right Status & Clear Question (X) */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                  {isCloudEnabled && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8125rem' }}>
-                      {cloudSyncStatus === 'saving' && (
-                        <span style={{ color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                          <RefreshCw size={12} className="animate-spin" /> Guardando en Supabase...
-                        </span>
-                      )}
-                      {cloudSyncStatus === 'saved' && (
-                        <span style={{ color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '0.25rem', fontWeight: 600 }}>
-                          <Check size={14} /> Cloud Guardado
-                        </span>
-                      )}
-                      {cloudSyncStatus === 'error' && (
-                        <span style={{ color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                          <AlertCircle size={14} /> Error Cloud
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Botón X para Limpiar Pregunta */}
-                  <button
-                    type="button"
-                    className="action-btn-sm"
-                    onClick={handleClearQuestion}
-                    style={{
-                      fontSize: '0.8125rem',
-                      padding: '0.3rem 0.65rem',
-                      background: 'var(--danger-bg)',
-                      borderColor: 'var(--danger-border)',
-                      color: 'var(--danger)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.3rem',
-                      fontWeight: 600
-                    }}
-                    title="Limpiar y cerrar la pregunta actual de la pantalla"
-                  >
-                    <X size={14} />
-                    <span>Limpiar</span>
-                  </button>
-                </div>
+          </div>
+        ) : (
+          !isBusy && (
+            <div className="ai-empty">
+              <div className="ai-empty-icon">
+                <Sparkles size={28} />
               </div>
+              <h2 className="ai-empty-title">Practica con casos nuevos</h2>
+              <p className="ai-empty-text">
+                Elige el área arriba y pulsa <strong>Generar pregunta</strong>. Cada caso ocurre en un establecimiento I-1 a I-4 del Perú.
+                La IA puede equivocarse: contrasta la respuesta con la NTS vigente.
+              </p>
 
-              {/* Question Card Container for PNG snapshot */}
-              <div ref={questionCardRef} style={{ background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)' }}>
-                <QuestionCard
-                  question={questionsHistory[currentIndex]}
-                  currentIndex={currentIndex}
-                  totalQuestions={questionsHistory.length}
-                  selectedOption={userAnswersMap[questionsHistory[currentIndex].id]}
-                  onSelectOption={(letter) => {
-                    setUserAnswersMap((prev) => ({
-                      ...prev,
-                      [questionsHistory[currentIndex].id]: letter
-                    }));
-                  }}
-                  onNext={handleNext}
-                  onPrev={handlePrev}
-                  isFlagged={false}
-                  onToggleFlag={() => {}}
-                  isSaved={!!savedQuestions[questionsHistory[currentIndex].id]}
-                  onToggleSave={() => onToggleSave(questionsHistory[currentIndex])}
-                  fontSize={fontSize}
-                  showInstantFeedback={true}
-                  allowInfiniteNext={true}
-                  nextButtonLabel={currentIndex === questionsHistory.length - 1 ? 'Generar la siguiente' : 'Siguiente'}
-                  isLoadingNext={isLoadingSingle}
-                />
+              <div className="ai-empty-features">
+                <div className="ai-empty-feature">
+                  <span className="ai-empty-feature-title"><ShieldCheck size={16} /> Basado en las NTS</span>
+                  <p>Normas técnicas de anemia, dengue, salud materna y TBC.</p>
+                </div>
+                <div className="ai-empty-feature">
+                  <span className="ai-empty-feature-title is-success"><Zap size={16} /> Lista en segundos</span>
+                  <p>Con su justificación y el descarte de las otras alternativas.</p>
+                </div>
+                <div className="ai-empty-feature">
+                  <span className="ai-empty-feature-title"><Cloud size={16} /> Se guarda en tu cuenta</span>
+                  <p>Tus guardadas y errores te esperan en cualquier dispositivo.</p>
+                </div>
               </div>
             </div>
-          ) : (
-            /* Welcome Clinical Showcase Card when no question is active */
-            !isLoadingSingle && !isGeneratingMini && (
-              <div
-                style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--border-medium)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: '2.5rem 2rem',
-                  textAlign: 'center',
-                  boxShadow: 'var(--shadow-sm)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  minHeight: '420px'
-                }}
-              >
-                <div style={{ width: '64px', height: '64px', borderRadius: 'var(--radius-full)', background: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.25rem' }}>
-                  <Sparkles size={32} />
-                </div>
-
-                <h3 style={{ fontSize: '1.35rem', fontWeight: 600, margin: '0 0 0.5rem 0', color: 'var(--text-main)' }}>
-                  Practica con casos nuevos
-                </h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', maxWidth: '520px', lineHeight: 1.5, margin: '0 0 1.75rem 0' }}>
-                  Elige el área a la izquierda y pulsa <strong>Generar una pregunta</strong>. Cada caso ocurre en un establecimiento I-1 a I-4 del Perú. La IA puede equivocarse: contrasta la respuesta con la NTS vigente.
-                </p>
-
-                {/* 3 Feature Highlights */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem', width: '100%', maxWidth: '720px', textAlign: 'left' }}>
-                  <div style={{ padding: '0.85rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
-                      <ShieldCheck size={16} />
-                      <span>Basado en las NTS</span>
-                    </div>
-                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
-                      Casos según las normas técnicas de anemia, dengue, salud materna y TBC.
-                    </p>
-                  </div>
-
-                  <div style={{ padding: '0.85rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--success)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
-                      <Zap size={16} />
-                      <span>Lista en segundos</span>
-                    </div>
-                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
-                      Cada pregunta llega con su justificación y el descarte de las otras alternativas.
-                    </p>
-                  </div>
-
-                  <div style={{ padding: '0.85rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--primary)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.25rem' }}>
-                      <Cloud size={16} />
-                      <span>Se guarda en tu cuenta</span>
-                    </div>
-                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
-                      Tus preguntas guardadas y tus errores te esperan en cualquier dispositivo.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )
-          )}
-        </main>
-      </div>
+          )
+        )}
+      </section>
 
       {showDocs && (
         <DocsModal

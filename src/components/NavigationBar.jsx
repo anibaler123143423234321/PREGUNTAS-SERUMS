@@ -1,5 +1,5 @@
 import React from 'react';
-import { Timer, BookOpen, Layers, AlertTriangle, BarChart3, Search, Sparkles, X, ChevronRight, Award, LogOut, LifeBuoy } from 'lucide-react';
+import { LayoutDashboard, Timer, BookOpen, Layers, AlertTriangle, BarChart3, Search, Sparkles, X, ChevronRight, Award, LogOut, LifeBuoy } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 export function NavigationBar({
@@ -15,6 +15,7 @@ export function NavigationBar({
 }) {
   const { isAuthenticated, logout } = useAuth();
   const mainTabs = [
+    { id: 'home', label: 'Inicio', icon: LayoutDashboard, count: null },
     { id: 'exam', label: 'Simulacro', icon: Timer, count: null },
     { id: 'tutor', label: 'Modo tutor', icon: BookOpen, count: null },
     { id: 'ai', label: 'Generador IA', icon: Sparkles, count: null },
