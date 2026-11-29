@@ -4,11 +4,82 @@ import { CAREERS } from '../data/careers';
 import { getSupabaseClient } from './supabaseClient';
 import { sanitizeInput } from '../utils/securitySanitizer';
 import { buildNormContext, findNormTopic, pickTrendingTopic, TEMARIO_TOPICS } from '../data/normasClave';
+import { REFERENCE_SOURCES } from '../data/referenceSources';
 
 // Sin tema escrito, la mitad de las preguntas sale de las normas con más peso en el examen reciente
 // y la otra mitad de todo el temario, para que no se repitan siempre los mismos temas
 const TREND_TOPIC_SHARE = 0.5;
 const TEMARIO_TOPIC_SEEDS = [...SERUMS_RANDOM_TOPIC_SEEDS, ...TEMARIO_TOPICS.map((t) => t.topic)];
+
+const OFFICIAL_DOCUMENTS = {
+  'NTS_021_Categorizacion_MINSA_V03_texto.pdf': 'nts021',
+  'NTS_105_Salud_Materna_RM827_2013.pdf': 'nts105',
+  'NTS_198_Control_Vectorial_2023.pdf': 'nts198',
+  'NTS_211_Dengue_Clinico_2024.pdf': 'nts211',
+  'NTS_242_Cadena_de_Frio_2026.pdf': 'nts242'
+};
+const OFFICIAL_PAGES_STOP_WORDS = new Set([
+  'para', 'sobre', 'segun', 'entre', 'desde', 'hasta', 'cuando', 'donde', 'como', 'cual',
+  'que', 'del', 'las', 'los', 'una', 'uno', 'por', 'con', 'sin', 'sus', 'esta', 'este',
+  'salud', 'atencion', 'norma', 'serums', 'peru', 'establecimiento', 'establecimientos'
+]);
+let officialPagesPromise;
+
+function normalizeSourceSearchText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+async function loadOfficialDocumentPages() {
+  if (!officialPagesPromise) {
+    const base = String(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+    officialPagesPromise = fetch(`${base}normas/minsa_sources.txt`)
+      .then((response) => (response.ok ? response.text() : ''))
+      .then((text) => {
+        const pages = [];
+        const documents = text.split(/(?=^# Fuente:)/m);
+        documents.forEach((document) => {
+          const filename = /^# Fuente:\s*(.+)$/m.exec(document)?.[1]?.trim();
+          const sourceId = OFFICIAL_DOCUMENTS[filename];
+          if (!sourceId) return;
+          const pageSections = document.split(/^## Página (\d+)\s*$/m);
+          for (let index = 1; index + 1 < pageSections.length; index += 2) {
+            const pageText = pageSections[index + 1].trim();
+            if (pageText && !pageText.startsWith('[Página sin texto reconocible]')) {
+              pages.push({ sourceId, page: Number(pageSections[index]), text: pageText });
+            }
+          }
+        });
+        return pages;
+      })
+      .catch(() => []);
+  }
+  return officialPagesPromise;
+}
+
+async function retrieveOfficialDocumentPages(query, topicDef) {
+  const queryTokens = [...new Set(normalizeSourceSearchText(`${query || ''} ${topicDef?.topic || ''} ${topicDef?.label || ''}`)
+    .match(/[a-z0-9]{4,}/g) || [])]
+    .filter((token) => !OFFICIAL_PAGES_STOP_WORDS.has(token))
+    .slice(0, 18);
+  if (queryTokens.length < 2) return [];
+
+  const expectedSources = new Set(topicDef?.sourceIds || []);
+  const pages = await loadOfficialDocumentPages();
+  return pages
+    .map((page) => {
+      const content = normalizeSourceSearchText(page.text);
+      const hits = queryTokens.reduce((count, token) => count + (content.includes(token) ? 1 : 0), 0);
+      const sourceBoost = expectedSources.has(page.sourceId) ? 1.5 : 0;
+      return { ...page, score: hits + sourceBoost, hits };
+    })
+    .filter((page) => page.hits >= 1)
+    .sort((a, b) => b.score - a.score || a.page - b.page)
+    .slice(0, 4)
+    .map((page) => {
+      const source = REFERENCE_SOURCES.find((item) => item.id === page.sourceId);
+      return { ...page, citation: source?.citation || page.sourceId };
+    });
+}
 
 // Configuración de IA en .env (ver .env.example). VITE_AI_BASE_URL + VITE_AI_API_KEY + VITE_AI_MODEL
 // sirven para cualquier API compatible con OpenAI (Groq, OpenRouter, Together…). Se siguen aceptando
@@ -161,7 +232,7 @@ function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
       whyThisQuestion: why || 'Evalúa la capacidad de toma de decisiones clínicas y aplicación de la norma MINSA en el primer nivel.',
       explanation: exp || 'Justificación clínica y fundamentación basada en la Norma Técnica de Salud aplicable para el primer nivel de atención del MINSA.',
       pearl: pearl || 'Prioriza siempre la aplicación rigurosa de las Normas Técnicas MINSA vigentes.',
-      references: ref || 'Norma Técnica de Salud MINSA'
+      references: ref || ''
     };
   }
 
@@ -212,7 +283,7 @@ function sanitizeParsedObject(parsed, defaultCategory) {
     whyThisQuestion: parsed.whyThisQuestion || 'Evalúa el razonamiento clínico y la aplicación de la Norma Técnica en el primer nivel de atención.',
     explanation: parsed.explanation || 'Justificación clínica basada en las Normas Técnicas de Salud y guías de práctica clínica del MINSA.',
     pearl: parsed.pearl || 'Perla de estudio de alto rendimiento calibrada para el Examen SERUMS.',
-    references: parsed.references || 'Norma Técnica de Salud MINSA'
+    references: parsed.references || ''
   };
 }
 
@@ -503,22 +574,39 @@ export async function generateSingleQuestion({
   const locationInstruction = `Ambientada OBLIGATORIAMENTE en: ${randomLocation.eess} de la ${randomLocation.diresa}, provincia de ${randomLocation.province}, distrito de ${randomLocation.district} (${randomLocation.geo}).`;
 
   const difficultyDesc = AI_PROMPTS.difficultyDescriptions[difficulty] || difficulty;
-  const systemPrompt = isMedicine ? AI_PROMPTS.systemPrompt : fillCareer(AI_PROMPTS.careerSystemPrompt, career);
+  const baseSystemPrompt = isMedicine ? AI_PROMPTS.systemPrompt : fillCareer(AI_PROMPTS.careerSystemPrompt, career);
+  const systemPrompt = `${baseSystemPrompt}\n\nPOLÍTICA DE CITAS: usa solo las fuentes oficiales que se entreguen en el contexto de esta pregunta. Si no se proporciona una fuente concreta, deja "references" como cadena vacía. Nunca inventes números de norma, artículos, numerales, páginas, fechas ni enlaces.`;
   const examName = isMedicine
     ? 'pregunta clínica oficial de alta dificultad para el Examen Nacional SERUMS de Medicina del Perú 2026-II'
     : `pregunta de alta dificultad para la Evaluación SERUMS de ${career.name} del Perú, dirigida a un(a) ${career.role}`;
   const normContext = buildNormContext(normTopic);
+  const recoveredPages = isMedicine
+    ? await retrieveOfficialDocumentPages(cleanTopic || normTopic?.topic || '', normTopic)
+    : [];
+  const recoveredDocumentContext = recoveredPages.length
+    ? `\n\nEXTRACTOS DE DOCUMENTOS OFICIALES MINSA (recuperados por tema; pueden tener errores de OCR, así que omite cualquier dato que no sea legible con claridad):\n${recoveredPages.map((page) => `- ${page.citation}, página PDF ${page.page}: ${page.text.replace(/\s+/g, ' ').slice(0, 1450)}`).join('\n')}\nCita únicamente los documentos y páginas listados aquí; no inventes numerales ni atribuyas a estas páginas información que no aparece en el extracto. En "references" indica la norma y su página PDF cuando el extracto respalde la respuesta.\n`
+    : '';
+  const vaccineCoverageNote = normTopic?.id === 'inmunizaciones' && !recoveredPages.some((page) => page.sourceId === 'nts246')
+    ? '\nCOBERTURA DOCUMENTAL: la NTS 246-MINSA/DGIESP-2026 es la norma vigente; su texto íntegro aún no está en este índice. La NTS 196 y sus preguntas antiguas fueron reemplazadas por la RM 561-2026-MINSA. No formules edades, dosis, intervalos, calendarios ni contraindicaciones del esquema actual sin un extracto recuperado de la NTS 246. Si los extractos recuperados son de la NTS 242, limita la tarjeta a cadena de frío y cita solo esa página.\n'
+    : '';
+  const citationInstruction = `${normContext ? `\n\n${normContext}\n` : ''}${recoveredDocumentContext}${normContext || recoveredPages.length
+    ? 'Usa solo las citas autorizadas y recuperadas. No inventes artículos, numerales, páginas, fechas ni enlaces.\n'
+    : 'No se recuperó una fuente normativa para este tema: no inventes referencias ni números de NTS; devuelve "references" vacío.\n'}${vaccineCoverageNote}`;
   const userPrompt = `Formula 1 ${examName}.
 ${locationInstruction}
 ${promptTopic}
-(Nivel de complejidad: ${difficulty} - ${difficultyDesc}).${normContext ? `\n\n${normContext}\nEn "references" cita: ${normTopic.norma}.\n` : ''}
-REGLA CRÍTICA: "explanation" es obligatorio: justificación de la clave y una línea de descarte por cada distractor, respetando la extensión máxima (la respuesta completa debe caber en 900 tokens).
+(Nivel de complejidad: ${difficulty} - ${difficultyDesc}).${citationInstruction}
+REGLA CRÍTICA: "explanation" es obligatorio: justificación de la clave y una línea de descarte por cada distractor, respetando la extensión máxima (la respuesta completa debe caber en 900 tokens). No atribuyas afirmaciones clínicas o normativas a una fuente que no se te haya entregado.
 Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, options (A, B, C, D), correctAnswer, explanation, pearl, references, whyThisQuestion, category.`;
 
   const rawContent = await requestCompletion({ systemPrompt, userPrompt, apiKey, maxTokens: 2000, json: true, signal });
 
   const defaultCategory = (category !== 'all' ? category : 'salud_publica');
   const parsed = parseResilientAiJson(rawContent, defaultCategory);
+  const retrievedCitations = [...new Set(recoveredPages.map((page) => `${page.citation}, página PDF ${page.page}`))];
+  const referenceSourceIds = [...new Set(recoveredPages.length
+    ? recoveredPages.map((page) => page.sourceId)
+    : (normTopic?.id === 'inmunizaciones' ? [] : (normTopic?.sourceIds || [])))];
 
   return {
     id: `ai-gen-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -534,7 +622,8 @@ Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, opt
     pearl: parsed.pearl,
     explanation: parsed.explanation,
     whyThisQuestion: parsed.whyThisQuestion,
-    references: parsed.references
+    references: retrievedCitations.join('; ') || (normTopic?.id !== 'inmunizaciones' && normTopic?.sourceIds?.length ? normTopic.norma : ''),
+    referenceSourceIds
   };
 }
 

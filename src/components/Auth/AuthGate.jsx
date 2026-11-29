@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Stethoscope, Mail, Lock, User, ArrowRight, CheckCircle2, AlertCircle, Eye, EyeOff, Clock, RotateCcw, Sparkles, ShieldCheck, TrendingUp } from 'lucide-react';
-import { TREND_TOPIC_SUGGESTIONS } from '../../data/normasClave';
+import { TREND_TOPIC_SUGGESTIONS } from '../../data/trendTopicSuggestions';
 import { useAuth } from '../../hooks/useAuth';
 import { sanitizeInput, isValidEmail } from '../../utils/securitySanitizer';
 import { PulseRadarLoader } from '../Common/AnimatedIcons';
-import { QUESTIONS_DATA } from '../../data/questionsData';
 
 export function AuthGate() {
   const { loginWithGoogle, loginWithEmail, registerWithEmail, loading, error: authError } = useAuth();
@@ -16,6 +15,21 @@ export function AuthGate() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
   const [registerSuccess, setRegisterSuccess] = useState(false);
+  const [previewQuestion, setPreviewQuestion] = useState(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    import('../../data/questionsData')
+      .then(({ QUESTIONS_DATA }) => {
+        const question = QUESTIONS_DATA.find((item) => item.id === '2026-II-M-2') || QUESTIONS_DATA[0];
+        if (isMounted) setPreviewQuestion(question);
+      })
+      .catch((error) => console.warn('No se pudo cargar la pregunta de vista previa:', error));
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -68,8 +82,6 @@ export function AuthGate() {
     }
   };
 
-  const previewQuestion = QUESTIONS_DATA.find((q) => q.id === '2026-II-M-2') || QUESTIONS_DATA[0];
-
   // Temas con más peso en los exámenes recientes (los mismos que prioriza el generador)
   const trendTopics = TREND_TOPIC_SUGGESTIONS.slice(0, 3);
 
@@ -77,17 +89,17 @@ export function AuthGate() {
     <div className="auth-page">
       <main>
         <section className="auth-split" aria-labelledby="auth-title">
-          {/* Portada: imagen generada para la app y el mensaje de IA generativa */}
-          <div className="auth-visual">
-            <img
-              className="auth-visual-img"
-              src="/img/portada-ia.jpg"
-              alt="Médica peruana en un puesto de salud andino revisando en su tablet una pregunta creada con inteligencia artificial"
-              width="1376"
-              height="768"
-              fetchPriority="high"
-            />
+          <a className="skip-link" href="#auth-panel">Saltar al acceso</a>
+          <img
+            className="auth-split-img"
+            src="/img/portada-ia.jpg"
+            alt="Médica peruana en un puesto de salud andino revisando una pregunta en su tablet"
+            width="1376"
+            height="768"
+            fetchPriority="high"
+          />
 
+          <div className="auth-visual">
             <div className="auth-visual-top">
               <div className="brand-section">
                 <div className="brand-logo" aria-hidden="true">
@@ -104,13 +116,13 @@ export function AuthGate() {
             <div className="auth-copy" data-enter>
               <span className="auth-kicker">
                 <Sparkles size={15} />
-                IA generativa · examen 2026-II
+                Preparación SERUMS · Medicina Humana
               </span>
               <h1 id="auth-title" className="auth-title">
-                Practica el SERUMS con preguntas que crea la IA
+                Practica el SERUMS con preguntas ilimitadas
               </h1>
               <p className="auth-lead">
-                Casos clínicos nuevos en cada sesión, escritos con inteligencia artificial a partir de las normas técnicas del MINSA y de lo que más viene en los exámenes recientes. Cada uno con la justificación de la clave y el porqué de cada distractor.
+                La IA las crea guiándose por exámenes oficiales y explica la clave y cada distractor.
               </p>
 
               <div className="auth-trend" aria-label="Temas en tendencia que prioriza la IA">
@@ -141,7 +153,7 @@ export function AuthGate() {
           </div>
 
           <div className="auth-panel">
-          <div className="auth-card" data-enter-card>
+          <div id="auth-panel" className="auth-card" data-enter-card>
             <h2>{authMode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}</h2>
             <p className="auth-card-sub">
               {authMode === 'login'
@@ -192,6 +204,7 @@ export function AuthGate() {
                       type="text"
                       className="field-input"
                       autoComplete="name"
+                      placeholder="Tu nombre completo"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                     />
@@ -210,6 +223,7 @@ export function AuthGate() {
                     autoComplete="email"
                     inputMode="email"
                     required
+                    placeholder="nombre@correo.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
@@ -227,6 +241,7 @@ export function AuthGate() {
                     autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
                     required
                     minLength={6}
+                    placeholder="Tu contraseña"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     aria-describedby="auth-password-hint"
@@ -312,7 +327,9 @@ export function AuthGate() {
             </ul>
           </div>
 
-          <div className="preview-card" role="img" aria-label="Vista de una pregunta del examen SERUMS 2026-II respondida correctamente">
+          <div className="preview-card" role="img" aria-busy={!previewQuestion} aria-label="Vista de una pregunta del examen SERUMS 2026-II respondida correctamente">
+            {previewQuestion ? (
+              <>
             <div className="preview-top">
               <span className="question-number-tag">
                 Pregunta 2 de 100
@@ -347,6 +364,13 @@ export function AuthGate() {
               <span>Respondidas 2 de 100</span>
               <span className="preview-timer">01:58:12</span>
             </div>
+              </>
+            ) : (
+              <div className="preview-loading">
+                <span>Banco oficial · SERUMS 2026-II</span>
+                <strong>Preparando la vista de pregunta</strong>
+              </div>
+            )}
           </div>
         </section>
       </main>

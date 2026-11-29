@@ -7,9 +7,12 @@
 // claves oficiales del MINSA. Para los temas sin norma legible en el proyecto, la IA recibe
 // como ejemplo preguntas oficiales del tema con su clave (ver buildNormContext).
 //
-// Nota sobre normas_tecnicas/: los PDF de dengue y tuberculosis son escaneados (sin texto) y
-// los de vacunación, categorización y salud materna no corresponden a esas normas.
+// Las fuentes locales deben pasar una revisión de título y texto antes de usarse como contexto.
+// Ver normas_tecnicas/FUENTES.md: algunos PDF existentes tienen nombres que no corresponden
+// al documento; por ahora se priorizan los datos revisados de este archivo y las fuentes oficiales enlazadas.
 import { QUESTIONS_DATA } from './questionsData';
+import { TREND_TOPIC_SUGGESTIONS } from './trendTopicSuggestions';
+import { REFERENCE_SOURCES } from './referenceSources';
 
 export const NORM_TOPICS = [
   {
@@ -17,6 +20,7 @@ export const NORM_TOPICS = [
     label: 'Dengue: escenarios y control vectorial',
     topic: 'Dengue: escenarios epidemiológicos, índice aédico y control vectorial del Aedes aegypti',
     norma: 'NTS N° 198-MINSA/DIGESA-2023 (RM N° 228-2023/MINSA), vigilancia entomológica y control de Aedes aegypti',
+    sourceIds: ['nts198'],
     category: 'salud_publica',
     // 2026-II: 7 preguntas de dengue (el máximo del banco), casi todas de vigilancia, control vectorial y promoción
     weight: 8,
@@ -45,6 +49,7 @@ export const NORM_TOPICS = [
     label: 'Dengue: grupos A, B1, B2 y C',
     topic: 'Dengue: clasificación clínica, signos de alarma y manejo por grupos A, B1, B2 y C',
     norma: 'NTS N° 211-MINSA/DGIESP-2024 (RM N° 175-2024/MINSA), atención integral del paciente con dengue',
+    sourceIds: ['nts211'],
     category: 'medicina_interna',
     weight: 4,
     normative: false,
@@ -69,20 +74,26 @@ export const NORM_TOPICS = [
     id: 'categorizacion',
     label: 'Categorización de EESS',
     topic: 'Categorización de establecimientos de salud I-1 a I-4 y su capacidad resolutiva',
-    norma: 'NTS N° 021-MINSA/DGSP, categorías de establecimientos del sector salud',
+    norma: 'NTS N.° 021-MINSA/DGSP-V.03 (RM N.° 546-2011-MINSA), Categorías de Establecimientos del Sector Salud',
+    sourceIds: ['nts021'],
     category: 'gestion_aps',
     weight: 3,
     normative: true,
     match: /categor[ií]a|categorizaci|\bI-[1-4]\b|capacidad resolutiva|cartera de servicios|\bUPSS\b/i,
     examplesMatch: /categorizaci|cartera de servicios|\bUPSS\b|nivel(?:es)? de categor/i,
     trend: 'Entre 1 y 3 preguntas por proceso: quién asigna la categoría, UPSS y cartera de servicios de I-1 a I-4.',
-    datos: []
+    datos: [
+      'NTS 021, numeral 5.3: todos los establecimientos públicos, privados y mixtos deben ser categorizados por la autoridad sanitaria regional o su equivalente en Lima Metropolitana.',
+      'NTS 021, numeral 5.5: las categorías se basan en UPSS mínimas y actividades obligatorias; pueden incrementarse las UPSS por demanda si se verifican las condiciones de calidad y seguridad, sin que ello implique necesariamente cambiar de categoría.',
+      'NTS 021, numeral 5.6: un establecimiento puede realizar actividades de categorías inmediatamente superiores según la demanda, si la autoridad sanitaria verifica las condiciones de calidad y seguridad.'
+    ]
   },
   {
     id: 'inmunizaciones',
     label: 'Inmunizaciones y cadena de frío',
     topic: 'Esquema nacional de vacunación, cadena de frío y ESAVI',
-    norma: 'Norma técnica de salud del esquema nacional de vacunación del MINSA vigente',
+    norma: 'NTS N.° 246-MINSA/DGIESP-2026 (RM N.° 561-2026-MINSA), Esquema Nacional de Inmunizaciones; NTS N.° 242-MINSA/DGIESP-2026 para cadena de frío',
+    sourceIds: ['nts246', 'nts242'],
     category: 'pediatria',
     // El tema que más creció: 2, 2, 4, 6 y 9 preguntas de 2024-II a 2026-II
     weight: 9,
@@ -95,7 +106,8 @@ export const NORM_TOPICS = [
     id: 'salud_materna',
     label: 'Emergencias obstétricas',
     topic: 'Salud materna: control prenatal, preeclampsia, hemorragia posparto y emergencias obstétricas',
-    norma: 'Normas técnicas del MINSA de atención materna y emergencias obstétricas vigentes',
+    norma: 'NTS N.° 105-MINSA/DGSP-V.01 (RM N.° 827-2013-MINSA), Atención Integral de Salud Materna y sus modificatorias',
+    sourceIds: ['nts105'],
     category: 'gineco_obstetricia',
     weight: 8,
     normative: false,
@@ -108,6 +120,7 @@ export const NORM_TOPICS = [
     label: 'Tuberculosis (NTS 221)',
     topic: 'Tuberculosis: detección, diagnóstico y tratamiento según la NTS 221-2024',
     norma: 'NTS N° 221-MINSA/DGIESP-2024 (RM N° 894-2024/MINSA), prevención y control de la tuberculosis',
+    sourceIds: ['nts221'],
     category: 'medicina_interna',
     weight: 5,
     normative: false,
@@ -120,6 +133,7 @@ export const NORM_TOPICS = [
     label: 'Anemia (NTS 213)',
     topic: 'Anemia: suplementación preventiva y tratamiento con hierro según la NTS 213-2024',
     norma: 'NTS N° 213-MINSA/DGIESP-2024 (RM N° 251-2024/MINSA), prevención y control de la anemia por deficiencia de hierro',
+    sourceIds: ['nts213'],
     category: 'pediatria',
     weight: 5,
     normative: false,
@@ -164,10 +178,8 @@ export const NORM_TOPICS = [
   }
 ];
 
-// Sugerencias para el campo "Tema" del generador, de mayor a menor peso en el examen reciente
-export const TREND_TOPIC_SUGGESTIONS = [...NORM_TOPICS]
-  .sort((a, b) => b.weight - a.weight)
-  .map((t) => ({ label: t.label, topic: t.topic }));
+// Sugerencias para el campo "Tema" del generador y para la portada pública.
+export { TREND_TOPIC_SUGGESTIONS };
 
 // Resto del temario SERUMS de Medicina (las 5 áreas): para que la IA no se quede en pocos temas
 export const TEMARIO_TOPICS = [
@@ -260,6 +272,20 @@ function pickOfficialExamples(topicDef, count = 2) {
 export function buildNormContext(topicDef) {
   if (!topicDef) return '';
   const lines = [`NORMA DE REFERENCIA: ${topicDef.norma}.`];
+  const evidencedSourceIds = topicDef.id === 'inmunizaciones'
+    ? topicDef.sourceIds?.filter((id) => id === 'nts242')
+    : topicDef.sourceIds;
+  const references = REFERENCE_SOURCES.filter((source) => evidencedSourceIds?.includes(source.id));
+  if (references.length) {
+    lines.push('CITAS AUTORIZADAS (reproduce estas referencias tal como están; no inventes artículos, numerales, páginas ni otras normas):');
+    references.forEach((source) => {
+      lines.push(`- ${source.citation}${source.sectionLabel ? `; apartados revisados: ${source.sectionLabel}` : ''}`);
+    });
+  }
+  if (topicDef.id === 'inmunizaciones') {
+    lines.push('COBERTURA DOCUMENTAL: la RM N.° 561-2026-MINSA dejó sin efecto la NTS 196 y sus modificatorias. El índice local tiene extractos citables de la NTS 242 sobre cadena de frío, pero aún no contiene el texto de la NTS 246 vigente. No presentes preguntas de edades, dosis, intervalos ni calendario actual basadas en la NTS 196 o en memoria del modelo.');
+  }
+  lines.push('LÍMITE DE RESPALDO: no afirmes que una norma dice algo que no esté en los datos verificados o en los ejemplos oficiales. Si falta un dato, no inventes la cita ni el detalle normativo.');
   if (topicDef.trend) lines.push(`TENDENCIA DEL EXAMEN: ${topicDef.trend}`);
 
   if (topicDef.datos.length > 0) {
@@ -269,7 +295,9 @@ export function buildNormContext(topicDef) {
 
   const examples = pickOfficialExamples(topicDef);
   if (examples.length > 0) {
-    lines.push('PREGUNTAS OFICIALES DEL TEMA CON SU CLAVE MINSA (guía de estilo y de datos; NO las copies ni las parafrasees):');
+    lines.push(topicDef.id === 'inmunizaciones'
+      ? 'PREGUNTAS OFICIALES HISTÓRICAS (solo guía de formato; pueden basarse en la NTS 196 derogada. No uses sus claves como dato vigente ni copies o parafrasees los enunciados):'
+      : 'PREGUNTAS OFICIALES DEL TEMA CON SU CLAVE MINSA (guía de estilo y de datos; NO las copies ni las parafrasees):');
     examples.forEach((q) => {
       lines.push(`- SERUMS ${q.year}: ${compact(q.question, 420)} Clave: ${q.correctAnswer}) ${compact(q.options?.[q.correctAnswer], 160)}`);
     });

@@ -3,6 +3,7 @@ import { Flag, Bookmark, Sparkles, ChevronLeft, ChevronRight, CheckCircle2, XCir
 import { CATEGORIES } from '../../data/categories';
 import { explainOfficialQuestion } from '../../services/aiService';
 import { useCareer } from '../../context/CareerContext';
+import { ReferencePanel } from '../Common/ReferencePanel';
 
 // Explicaciones IA de preguntas oficiales, guardadas en el navegador para no repetir llamadas
 const EXPLANATION_CACHE_KEY = 'serums_ai_explanations';
@@ -29,6 +30,92 @@ function cacheExplanation(questionId, text) {
   } catch {
     // localStorage lleno o no disponible: la explicación solo se muestra en pantalla
   }
+}
+
+function parseExplanationSections(value) {
+  const text = String(value || '').replace(/\r\n?/g, '\n').trim();
+  if (!text) return [];
+
+  const headingPattern = /(?:^|\n)[ \t]*\*{0,2}(JUSTIFICACI[ÓO]N(?:[ \t]+DE[ \t]+LA[ \t]+RESPUESTA[ \t]+CORRECTA)?|DESCARTE[ \t]+DE[ \t]+DISTRACTORES|AN[ÁA]LISIS[ \t]+DE[ \t]+DISTRACTORES)\*{0,2}[ \t]*:[ \t]*\*{0,2}[ \t]*/gi;
+  const matches = [...text.matchAll(headingPattern)];
+  if (matches.length === 0) return [{ kind: 'prose', title: '', body: text }];
+
+  const sections = [];
+  const intro = text.slice(0, matches[0].index).trim();
+  if (intro) sections.push({ kind: 'prose', title: '', body: intro });
+
+  matches.forEach((match, index) => {
+    const heading = match[1].toLocaleUpperCase('es-PE');
+    const kind = heading.startsWith('JUSTIFICACI') ? 'rationale' : 'distractors';
+    const nextMatch = matches[index + 1];
+    const bodyStart = match.index + match[0].length;
+    const body = text.slice(bodyStart, nextMatch ? nextMatch.index : text.length).trim();
+
+    if (!body) return;
+    sections.push({
+      kind,
+      title: kind === 'rationale' ? 'Por qué esta respuesta es correcta' : 'Por qué las otras opciones no aplican',
+      body
+    });
+  });
+
+  return sections.length ? sections : [{ kind: 'prose', title: '', body: text }];
+}
+
+function parseDistractorItems(value) {
+  const lines = String(value || '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const startsOption = (line) => /^(?:[-*•]\s*)?Opción\s+[A-D]\b/i.test(line);
+  if (!lines.some(startsOption)) return [];
+
+  const items = [];
+  let current = null;
+  for (const line of lines) {
+    const cleaned = line.replace(/^[-*•]\s*/, '');
+    const match = cleaned.match(/^Opción\s+([A-D])(?:\s*[:.)-]\s*)(.*)$/i);
+    if (match) {
+      if (current) items.push(current);
+      current = { letter: match[1].toUpperCase(), text: match[2].trim() };
+    } else if (current) {
+      current.text = `${current.text} ${cleaned}`.trim();
+    } else {
+      return [];
+    }
+  }
+  if (current) items.push(current);
+  return items;
+}
+
+function ExplanationContent({ text }) {
+  const sections = parseExplanationSections(text);
+  if (sections.length === 0) return null;
+  if (sections.length === 1 && sections[0].kind === 'prose') {
+    return <div className="feedback-body">{sections[0].body}</div>;
+  }
+
+  return (
+    <div className="clinical-explanation">
+      {sections.map((section, index) => {
+        const distractors = section.kind === 'distractors' ? parseDistractorItems(section.body) : [];
+        return (
+          <section key={`${section.kind}-${index}`} className={`clinical-explanation-section is-${section.kind}`}>
+            {section.title && <h4 className="clinical-explanation-title">{section.title}</h4>}
+            {distractors.length > 0 ? (
+              <ul className="clinical-distractor-list">
+                {distractors.map((item) => (
+                  <li key={item.letter}>
+                    <span className="clinical-option-letter">{item.letter}</span>
+                    <p>{item.text}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="clinical-explanation-copy">{section.body}</p>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 
 export function QuestionCard({
@@ -249,7 +336,7 @@ export function QuestionCard({
                 <BookOpen size={15} />
                 <span>{isOfficialQuestion ? 'Comentario' : 'Justificación clínica y normativa'}</span>
               </div>
-              <div className="feedback-body">{explanationText}</div>
+              <ExplanationContent text={explanationText} />
             </div>
           )}
 
@@ -261,7 +348,7 @@ export function QuestionCard({
                     <Bot size={15} />
                     <span>Explicación con IA</span>
                   </div>
-                  <div className="feedback-body">{aiExplanation}</div>
+                  <ExplanationContent text={aiExplanation} />
                   <p className="feedback-note">
                     Generada con IA a partir de la clave oficial del MINSA. Puede contener errores: contrástala con la norma técnica vigente.
                   </p>
@@ -297,13 +384,9 @@ export function QuestionCard({
             </div>
           )}
 
-          {question.references && (
-            <div className="feedback-block">
-              <div className="feedback-title">
-                <BookOpen size={15} />
-                <span>Norma de referencia</span>
-              </div>
-              <p className="feedback-body" style={{ fontSize: '0.9375rem' }}>{question.references}</p>
+          {(question.references || String(question.id || '').startsWith('ai-gen')) && (
+            <div className="feedback-block reference-feedback-block">
+              <ReferencePanel references={question.references} sourceIds={question.referenceSourceIds} />
             </div>
           )}
         </section>

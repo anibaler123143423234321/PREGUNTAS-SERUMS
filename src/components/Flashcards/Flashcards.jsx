@@ -1,35 +1,68 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { RotateCcw, Shuffle, Sparkles, CheckCircle2, ChevronLeft, ChevronRight, Layers } from 'lucide-react';
+import {
+  RotateCcw, Shuffle, Sparkles, CheckCircle2, ChevronLeft, ChevronRight,
+  Layers, BookOpen, ExternalLink, Trash2, LoaderCircle
+} from 'lucide-react';
 import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
+import { getReferenceSources } from '../../data/referenceSources';
+import { generateSingleQuestion } from '../../services/aiService';
 
 const TRIVIAL_EXPLANATION = /^La respuesta correcta es la opción [A-D]\b/;
 const EMPTY_STATS = { easy: 0, medium: 0, hard: 0 };
+const AI_FLASHCARDS_KEY = 'serums_ai_flashcards_v1';
+const OFFICIAL_EXAM_PDFS = {
+  '2026-II': 'https://cdn.www.gob.pe/uploads/document/file/10466647/8489155-medicina.pdf?v=1787003101'
+};
+
+function readAiFlashcards() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AI_FLASHCARDS_KEY) || '[]');
+    return Array.isArray(saved)
+      ? saved.filter((card) => card?.id && card?.question && card?.options && card?.correctAnswer)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 export function Flashcards({ questions, selectedYear, onSelectYear }) {
+  const [deckMode, setDeckMode] = useState('official');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [shuffledSeed, setShuffledSeed] = useState(0);
   const [masteryStats, setMasteryStats] = useState(EMPTY_STATS);
   const [isFinished, setIsFinished] = useState(false);
+  const [aiCards, setAiCards] = useState(readAiFlashcards);
+  const [aiTopic, setAiTopic] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState('');
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(AI_FLASHCARDS_KEY, JSON.stringify(aiCards.slice(-100)));
+    } catch {
+      setGenerationError('No se pudieron guardar tus tarjetas en este dispositivo.');
+    }
+  }, [aiCards]);
+
+  const activeQuestions = deckMode === 'official' ? questions : aiCards;
   const categoryCounts = useMemo(() => {
-    const counts = { all: questions.length };
-    questions.forEach((q) => { counts[q.category] = (counts[q.category] || 0) + 1; });
+    const counts = { all: activeQuestions.length };
+    activeQuestions.forEach((question) => {
+      counts[question.category] = (counts[question.category] || 0) + 1;
+    });
     return counts;
-  }, [questions]);
+  }, [activeQuestions]);
 
-  // Mazo filtrado por área y, si se pidió, barajado
   const deck = useMemo(() => {
     let list = selectedCategory === 'all'
-      ? [...questions]
-      : questions.filter((q) => q.category === selectedCategory);
+      ? [...activeQuestions]
+      : activeQuestions.filter((question) => question.category === selectedCategory);
 
-    if (shuffledSeed > 0) {
-      list = [...list].sort(() => Math.random() - 0.5);
-    }
+    if (shuffledSeed > 0) list = [...list].sort(() => Math.random() - 0.5);
     return list;
-  }, [questions, selectedCategory, shuffledSeed]);
+  }, [activeQuestions, selectedCategory, shuffledSeed]);
 
   const restartDeck = useCallback(() => {
     setCurrentIndex(0);
@@ -37,20 +70,28 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
     setIsFinished(false);
   }, []);
 
-  // Si cambia el examen, el mazo vuelve a empezar
   useEffect(() => {
     restartDeck();
     setMasteryStats(EMPTY_STATS);
-  }, [questions, restartDeck]);
+  }, [questions, selectedYear, restartDeck]);
 
-  const handleCategoryChange = (catId) => {
-    setSelectedCategory(catId);
+  const handleCategoryChange = (categoryId) => {
+    setSelectedCategory(categoryId);
     setMasteryStats(EMPTY_STATS);
     restartDeck();
   };
 
+  const handleModeChange = (mode) => {
+    setDeckMode(mode);
+    setSelectedCategory('all');
+    setShuffledSeed(0);
+    setMasteryStats(EMPTY_STATS);
+    setGenerationError('');
+    restartDeck();
+  };
+
   const handleShuffle = () => {
-    setShuffledSeed((prev) => prev + 1);
+    setShuffledSeed((previous) => previous + 1);
     setMasteryStats(EMPTY_STATS);
     restartDeck();
   };
@@ -61,10 +102,10 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
   };
 
   const handleRate = useCallback((level) => {
-    setMasteryStats((prev) => ({ ...prev, [level]: prev[level] + 1 }));
+    setMasteryStats((previous) => ({ ...previous, [level]: previous[level] + 1 }));
     setIsFlipped(false);
     if (currentIndex < deck.length - 1) {
-      setCurrentIndex((prev) => prev + 1);
+      setCurrentIndex((previous) => previous + 1);
     } else {
       setIsFinished(true);
     }
@@ -72,35 +113,73 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
 
   const handleNext = useCallback(() => {
     setIsFlipped(false);
-    setCurrentIndex((prev) => Math.min(prev + 1, Math.max(0, deck.length - 1)));
+    setCurrentIndex((previous) => Math.min(previous + 1, Math.max(0, deck.length - 1)));
   }, [deck.length]);
 
   const handlePrev = useCallback(() => {
     setIsFlipped(false);
-    setCurrentIndex((prev) => Math.max(prev - 1, 0));
+    setCurrentIndex((previous) => Math.max(previous - 1, 0));
   }, []);
 
-  // Atajos de teclado: Espacio voltea, flechas mueven, 1-3 califican
+  const handleGenerateCard = async (event) => {
+    event.preventDefault();
+    setIsGenerating(true);
+    setGenerationError('');
+    try {
+      const generated = await generateSingleQuestion({
+        category: selectedCategory,
+        difficulty: 'standard',
+        topic: aiTopic.trim()
+      });
+      const nextCard = {
+        ...generated,
+        category: selectedCategory === 'all' ? generated.category : selectedCategory,
+        id: generated.id || `ai-gen-${Date.now()}`
+      };
+      const nextIndex = selectedCategory === 'all'
+        ? aiCards.length
+        : aiCards.filter((card) => card.category === selectedCategory).length;
+      setDeckMode('ai');
+      setAiCards((previous) => [...previous, nextCard].slice(-100));
+      setShuffledSeed(0);
+      setCurrentIndex(Math.min(nextIndex, 99));
+      setMasteryStats(EMPTY_STATS);
+      setIsFlipped(false);
+      setIsFinished(false);
+    } catch (error) {
+      setGenerationError(error?.message || 'No se pudo generar la tarjeta. Inténtalo de nuevo.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleDeleteCurrentCard = () => {
+    if (!currentQ || deckMode !== 'ai') return;
+    setAiCards((previous) => previous.filter((card) => card.id !== currentQ.id));
+    setIsFlipped(false);
+    setIsFinished(false);
+    setCurrentIndex((previous) => Math.max(0, Math.min(previous, deck.length - 2)));
+  };
+
   useEffect(() => {
     if (isFinished) return undefined;
-    const handleKeyDown = (e) => {
-      const tag = e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
+    const handleKeyDown = (event) => {
+      const tag = event.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target.isContentEditable) return;
       if (document.querySelector('.modal-backdrop, .modal-overlay')) return;
-      // Un botón de esta vista conserva Espacio/Enter; desde la barra de módulos, Espacio voltea la tarjeta
-      const onControl = (tag === 'BUTTON' || tag === 'A') && Boolean(e.target.closest('#flashcards-view'));
+      const onControl = (tag === 'BUTTON' || tag === 'A') && Boolean(event.target.closest('#flashcards-view'));
 
-      if ((e.key === ' ' || e.key === 'Enter') && !onControl) {
-        e.preventDefault();
-        setIsFlipped((prev) => !prev);
-      } else if (e.key === 'ArrowRight') {
+      if ((event.key === ' ' || event.key === 'Enter') && !onControl) {
+        event.preventDefault();
+        setIsFlipped((previous) => !previous);
+      } else if (event.key === 'ArrowRight') {
         handleNext();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (event.key === 'ArrowLeft') {
         handlePrev();
       } else if (isFlipped) {
-        if (e.key === '1') handleRate('hard');
-        if (e.key === '2') handleRate('medium');
-        if (e.key === '3') handleRate('easy');
+        if (event.key === '1') handleRate('hard');
+        if (event.key === '2') handleRate('medium');
+        if (event.key === '3') handleRate('easy');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -111,93 +190,142 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
   const totalRated = masteryStats.easy + masteryStats.medium + masteryStats.hard;
   const progressPct = deck.length > 0 ? Math.round(((currentIndex + 1) / deck.length) * 100) : 0;
 
-  const filters = (
-    <div className="tutor-filter-bar">
+  const filters = deckMode === 'official' ? (
+    <div className="tutor-filter-bar flash-filter-bar">
       {onSelectYear && (
         <div className="filter-row" role="radiogroup" aria-label="Examen">
           <span className="filter-row-label">Examen</span>
-          {EXAM_YEARS.filter((y) => !y.isCloud).map((y) => {
-            const isSelected = selectedYear === y.id;
+          {EXAM_YEARS.filter((year) => !year.isCloud).map((year) => {
+            const isSelected = selectedYear === year.id;
             return (
               <button
-                key={y.id}
+                key={year.id}
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
                 className={`chip ${isSelected ? 'is-active' : ''}`}
-                onClick={() => onSelectYear(y.id)}
+                onClick={() => onSelectYear(year.id)}
               >
-                {y.short || y.name}
-                {y.latest && <span className="chip-tag">Último</span>}
+                {year.short || year.name}{year.latest && <span className="chip-tag">Último</span>}
               </button>
             );
           })}
         </div>
       )}
-
       <div className="filter-row" role="radiogroup" aria-label="Área del temario">
         <span className="filter-row-label">Área</span>
-        {Object.values(CATEGORIES).map((cat) => {
-          const isSelected = selectedCategory === cat.id;
-          const count = categoryCounts[cat.id] || 0;
-          if (cat.id !== 'all' && count === 0) return null;
+        {Object.values(CATEGORIES).map((category) => {
+          const count = categoryCounts[category.id] || 0;
+          if (category.id !== 'all' && count === 0) return null;
+          const isSelected = selectedCategory === category.id;
           return (
             <button
-              key={cat.id}
-              id={`flashcard-cat-${cat.id}`}
+              key={category.id}
+              id={`flashcard-cat-${category.id}`}
               type="button"
               role="radio"
               aria-checked={isSelected}
               className={`chip ${isSelected ? 'is-active' : ''}`}
-              onClick={() => handleCategoryChange(cat.id)}
+              onClick={() => handleCategoryChange(category.id)}
             >
-              {cat.shortName}
-              <span className="chip-count">{count}</span>
+              {category.shortName}<span className="chip-count">{count}</span>
             </button>
           );
         })}
       </div>
     </div>
+  ) : (
+    <form className="flash-ai-generator" onSubmit={handleGenerateCard}>
+      <label className="flash-ai-topic">
+        <span>Tema de la tarjeta</span>
+        <input
+          type="text"
+          value={aiTopic}
+          onChange={(event) => setAiTopic(event.target.value)}
+          maxLength={120}
+          placeholder="Ej. manejo inicial de preeclampsia"
+          aria-label="Tema para generar una tarjeta de IA"
+        />
+      </label>
+      <label className="flash-ai-category">
+        <span>Área</span>
+        <select value={selectedCategory} onChange={(event) => handleCategoryChange(event.target.value)}>
+          {Object.values(CATEGORIES).map((category) => (
+            <option key={category.id} value={category.id}>{category.id === 'all' ? 'Todas las áreas' : category.shortName}</option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="btn-primary flash-ai-generate" disabled={isGenerating}>
+        {isGenerating ? <LoaderCircle size={17} className="spin" /> : <Sparkles size={17} />}
+        <span>{isGenerating ? 'Generando…' : 'Crear tarjeta'}</span>
+      </button>
+      {generationError && <p className="flash-ai-error" role="alert">{generationError}</p>}
+    </form>
   );
 
   const pageHead = (
-    <header className="page-head">
+    <header className="flash-page-head">
       <div>
-        <span className="eyebrow">Flashcards</span>
-        <h1 className="page-title">Repaso rápido: el caso y su clave</h1>
+        <span className="eyebrow">Repaso activo</span>
+        <h1 className="page-title">Flashcards</h1>
+      </div>
+      <div className="flash-mode-switch" role="tablist" aria-label="Origen de las tarjetas">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={deckMode === 'official'}
+          className={deckMode === 'official' ? 'is-active' : ''}
+          onClick={() => handleModeChange('official')}
+        >
+          <BookOpen size={16} /><span>Banco oficial</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={deckMode === 'ai'}
+          className={deckMode === 'ai' ? 'is-active' : ''}
+          onClick={() => handleModeChange('ai')}
+        >
+          <Sparkles size={16} /><span>Generadas por IA</span><small>{aiCards.length}</small>
+        </button>
       </div>
     </header>
   );
 
   if (!currentQ) {
     return (
-      <div className="flashcards-view" id="flashcards-view">
+      <div className={`flashcards-view ${deckMode === 'ai' ? 'is-ai-mode' : ''}`} id="flashcards-view">
         {pageHead}
         {filters}
-        <div className="empty-state">
-          <span className="empty-state-icon"><Layers size={26} /></span>
-          <p className="empty-state-title">No hay tarjetas en este mazo.</p>
-          <p className="empty-state-body">Elige otra área o vuelve a todas las preguntas del examen.</p>
-          {selectedCategory !== 'all' && (
-            <button type="button" className="btn-secondary" onClick={() => handleCategoryChange('all')}>
-              Ver todas las áreas
-            </button>
+        <section className="flash-empty-state">
+          <span className="flash-empty-icon">{deckMode === 'ai' ? <Sparkles size={22} /> : <Layers size={22} />}</span>
+          <h2>{deckMode === 'ai' ? 'Tu mazo de IA empieza aquí' : 'No hay tarjetas en este mazo'}</h2>
+          <p>{deckMode === 'ai'
+            ? 'Elige un área, escribe un tema y crea una pregunta con clave, explicación y referencias disponibles.'
+            : 'Prueba otro examen o área para encontrar tarjetas del banco oficial.'}</p>
+          {deckMode === 'official' && selectedCategory !== 'all' && (
+            <button type="button" className="btn-secondary" onClick={() => handleCategoryChange('all')}>Ver todas las áreas</button>
           )}
-        </div>
+        </section>
       </div>
     );
   }
 
   const category = CATEGORIES[currentQ.category] || CATEGORIES.all;
-  const correctOptionText = currentQ.options[currentQ.correctAnswer] || '';
-  const isOfficial = !currentQ.whyThisQuestion && !String(currentQ.id).startsWith('ai-gen') && !!currentQ.year;
+  const correctOptionText = currentQ.options?.[currentQ.correctAnswer] || 'Respuesta no disponible';
+  const isOfficial = deckMode === 'official' && Boolean(currentQ.year);
   const explanation = currentQ.explanation && !TRIVIAL_EXPLANATION.test(currentQ.explanation.trim())
     ? currentQ.explanation
     : '';
-  const pearl = currentQ.pearl || explanation;
+  const pearl = currentQ.pearl && currentQ.pearl !== explanation ? currentQ.pearl : '';
+  const referenceSources = getReferenceSources(currentQ.references, currentQ.referenceSourceIds);
+  const officialExamCitation = isOfficial
+    ? `${currentQ.examType || `Examen oficial SERUMS ${currentQ.year}`} · pregunta ${currentQ.number || currentIndex + 1}${currentQ.page ? ` · página PDF ${currentQ.page}` : ''}`
+    : '';
+  const officialExamUrl = isOfficial ? OFFICIAL_EXAM_PDFS[currentQ.year] : '';
 
   return (
-    <div className="flashcards-view" id="flashcards-view">
+    <div className={`flashcards-view ${deckMode === 'ai' ? 'is-ai-mode' : ''}`} id="flashcards-view">
       {pageHead}
       {filters}
 
@@ -209,33 +337,18 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
               Repasaste {totalRated} {totalRated === 1 ? 'tarjeta' : 'tarjetas'}.
             </h2>
             <div className="flash-summary-grid">
-              <div className="stat-box">
-                <div className="stat-box-val" style={{ color: 'var(--success)' }}>{masteryStats.easy}</div>
-                <div className="stat-box-lbl">Dominadas</div>
-              </div>
-              <div className="stat-box">
-                <div className="stat-box-val" style={{ color: 'var(--warning)' }}>{masteryStats.medium}</div>
-                <div className="stat-box-lbl">Dudosas</div>
-              </div>
-              <div className="stat-box">
-                <div className="stat-box-val" style={{ color: 'var(--danger)' }}>{masteryStats.hard}</div>
-                <div className="stat-box-lbl">Difíciles</div>
-              </div>
+              <div className="stat-box"><div className="stat-box-val" style={{ color: 'var(--success)' }}>{masteryStats.easy}</div><div className="stat-box-lbl">Dominadas</div></div>
+              <div className="stat-box"><div className="stat-box-val" style={{ color: 'var(--warning)' }}>{masteryStats.medium}</div><div className="stat-box-lbl">Dudosas</div></div>
+              <div className="stat-box"><div className="stat-box-val" style={{ color: 'var(--danger)' }}>{masteryStats.hard}</div><div className="stat-box-lbl">Difíciles</div></div>
             </div>
             <p className="flash-summary-note">
               {masteryStats.hard + masteryStats.medium > 0
-                ? 'Las difíciles y dudosas conviene verlas de nuevo en el modo tutor, con la explicación completa.'
-                : 'Las dominaste todas. Prueba con otra área o con el simulacro cronometrado.'}
+                ? 'Vuelve a revisar las difíciles y dudosas en una nueva ronda.'
+                : 'Las dominaste todas. Prueba otra área o mezcla el mazo.'}
             </p>
             <div className="btn-row-inline" style={{ justifyContent: 'center' }}>
-              <button type="button" className="btn-primary" onClick={handleShuffle}>
-                <Shuffle size={16} />
-                <span>Mezclar y repetir</span>
-              </button>
-              <button type="button" className="btn-secondary" onClick={handleResetProgress}>
-                <RotateCcw size={16} />
-                <span>Empezar desde la primera</span>
-              </button>
+              <button type="button" className="btn-primary" onClick={handleShuffle}><Shuffle size={16} /><span>Mezclar y repetir</span></button>
+              <button type="button" className="btn-secondary" onClick={handleResetProgress}><RotateCcw size={16} /><span>Empezar de nuevo</span></button>
             </div>
           </section>
         ) : (
@@ -243,42 +356,31 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
             <div className="flash-toolbar">
               <div className="flash-progress">
                 <span className="flash-count">Tarjeta {currentIndex + 1} de {deck.length}</span>
-                <div className="progress-track" aria-hidden="true">
-                  <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-                </div>
+                <div className="progress-track" aria-hidden="true"><div className="progress-fill" style={{ width: `${progressPct}%` }} /></div>
               </div>
-
               <div className="flash-tally" aria-label="Calificación de esta sesión">
                 <span className="flash-tally-item is-easy">Dominadas <strong>{masteryStats.easy}</strong></span>
                 <span className="flash-tally-item is-medium">Dudosas <strong>{masteryStats.medium}</strong></span>
                 <span className="flash-tally-item is-hard">Difíciles <strong>{masteryStats.hard}</strong></span>
               </div>
-
               <div className="flash-tools">
-                <button id="btn-shuffle-flashcards" type="button" className="action-btn" onClick={handleShuffle}>
-                  <Shuffle size={15} />
-                  <span>Mezclar</span>
-                </button>
-                <button
-                  type="button"
-                  className="action-btn"
-                  onClick={handleResetProgress}
-                  aria-label="Volver a la primera tarjeta"
-                  title="Volver a la primera tarjeta"
-                >
-                  <RotateCcw size={15} />
-                </button>
+                {deckMode === 'ai' && <button type="button" className="action-btn flash-delete-btn" onClick={handleDeleteCurrentCard} aria-label="Eliminar esta tarjeta" title="Eliminar esta tarjeta"><Trash2 size={15} /></button>}
+                <button id="btn-shuffle-flashcards" type="button" className="action-btn" onClick={handleShuffle}><Shuffle size={15} /><span>Mezclar</span></button>
+                <button type="button" className="action-btn" onClick={handleResetProgress} aria-label="Volver a la primera tarjeta" title="Volver a la primera tarjeta"><RotateCcw size={15} /></button>
               </div>
             </div>
 
             <div
               className="flashcard-3d-scene"
-              onClick={() => setIsFlipped((prev) => !prev)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsFlipped((prev) => !prev);
+              onClick={(event) => {
+                if (event.target.closest('a, button')) return;
+                setIsFlipped((previous) => !previous);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setIsFlipped((previous) => !previous);
                 }
               }}
               role="button"
@@ -289,98 +391,84 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
               <div className={`flashcard-3d-card ${isFlipped ? 'is-flipped' : ''}`}>
                 <div className="flashcard-face flashcard-front" aria-hidden={isFlipped}>
                   <div className="flashcard-top-row">
-                    <span
-                      className="category-tag"
-                      style={{
-                        backgroundColor: category.bgColor,
-                        color: category.color,
-                        border: `1px solid ${category.borderColor}`
-                      }}
-                    >
-                      {category.shortName}
-                    </span>
-                    <span className="flashcard-source">
-                      {isOfficial ? `SERUMS ${currentQ.year}${currentQ.page ? ` · pág. ${currentQ.page}` : ''}` : 'Generada con IA'}
-                    </span>
+                    <span className="category-tag" style={{ backgroundColor: category.bgColor, color: category.color, border: `1px solid ${category.borderColor}` }}>{category.shortName}</span>
+                    <span className="flashcard-source">{isOfficial ? `SERUMS ${currentQ.year}${currentQ.page ? ` · pág. ${currentQ.page}` : ''}` : 'Tarjeta de práctica IA'}</span>
                   </div>
-
                   <p className="flashcard-question-text">{currentQ.question}</p>
-
-                  <p className="flashcard-hint-pill">
-                    Toca la tarjeta o pulsa <kbd>Espacio</kbd> para ver la clave
-                  </p>
+                  {currentQ.options && (
+                    <ol className="flashcard-options-list" aria-label="Alternativas">
+                      {Object.entries(currentQ.options).map(([letter, option]) => (
+                        <li key={letter}><span>{letter}</span><p>{option}</p></li>
+                      ))}
+                    </ol>
+                  )}
                 </div>
 
                 <div className="flashcard-face flashcard-back" aria-hidden={!isFlipped}>
                   <div className="flashcard-top-row">
-                    <span className="flashcard-correct-badge">
-                      <CheckCircle2 size={15} />
-                      <span>Clave {currentQ.correctAnswer}</span>
-                    </span>
+                    <span className="flashcard-correct-badge"><CheckCircle2 size={15} /><span>Clave {currentQ.correctAnswer}</span></span>
                     <span className="flashcard-source">{category.shortName}</span>
                   </div>
-
-                  <p className="flashcard-back-stem">{currentQ.question}</p>
-
-                  <div className="flashcard-answer-box">
-                    <strong>{currentQ.correctAnswer}.</strong> {correctOptionText}
-                  </div>
-
+                  <div className="flashcard-answer-box"><strong>{currentQ.correctAnswer}.</strong> {correctOptionText}</div>
+                  {explanation && (
+                    <div className="flashcard-explanation">
+                      <div className="flashcard-detail-heading"><BookOpen size={15} /><span>Fundamento</span></div>
+                      <p>{explanation}</p>
+                    </div>
+                  )}
                   {pearl && (
                     <div className="flashcard-pearl-box">
-                      <div className="feedback-title" style={{ color: 'var(--warning)', marginBottom: '0.3rem' }}>
-                        <Sparkles size={15} />
-                        <span>Perla para el examen</span>
-                      </div>
+                      <div className="feedback-title"><Sparkles size={15} /><span>Perla para el examen</span></div>
                       <p className="feedback-body">{pearl}</p>
                     </div>
                   )}
-
-                  <p className="flashcard-hint-pill">
-                    ¿Qué tan bien la sabías? <kbd>1</kbd> Difícil · <kbd>2</kbd> Dudosa · <kbd>3</kbd> Dominada
-                  </p>
+                  <section className="flashcard-citations" aria-label="Fuentes de la tarjeta">
+                    <div className="flashcard-citations-heading"><BookOpen size={15} /><span>{isOfficial ? 'Fuente del banco oficial' : 'Referencias oficiales'}</span></div>
+                    {isOfficial && (
+                      <div className="flashcard-official-citation">
+                        {officialExamUrl ? (
+                          <a href={officialExamUrl} target="_blank" rel="noopener noreferrer">
+                            <span><strong>{officialExamCitation}</strong><small>Documento oficial MINSA</small></span>
+                            <ExternalLink size={14} aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <p>{officialExamCitation}</p>
+                        )}
+                      </div>
+                    )}
+                    {currentQ.references && <p className="flashcard-citation-detail">Cita usada: {currentQ.references}</p>}
+                    {referenceSources.length ? (
+                      <ul>{referenceSources.map((source) => (
+                        <li key={source.id}>
+                          <a href={source.url} target="_blank" rel="noopener noreferrer">
+                            <span><strong>{source.title}</strong><small>{source.citation}</small></span><ExternalLink size={14} aria-hidden="true" />
+                          </a>
+                          {source.sectionLabel && <small className="flashcard-source-sections">Apartados relacionados: {source.sectionLabel}</small>}
+                          {source.updates?.map((update) => <a key={update.url} className="flashcard-source-update" href={update.url} target="_blank" rel="noopener noreferrer">{update.label}<ExternalLink size={12} aria-hidden="true" /></a>)}
+                        </li>
+                      ))}</ul>
+                    ) : (
+                      !isOfficial && (
+                        <p>{currentQ.references ? `Referencia indicada: ${currentQ.references}.` : 'No hay una referencia normativa recuperada para esta tarjeta.'}</p>
+                      )
+                    )}
+                  </section>
                 </div>
               </div>
             </div>
 
             <div className="flash-actions">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={handlePrev}
-                disabled={currentIndex === 0}
-              >
-                <ChevronLeft size={18} />
-                <span className="hide-on-mobile">Anterior</span>
-              </button>
-
+              <button type="button" className="btn-secondary" onClick={handlePrev} disabled={currentIndex === 0}><ChevronLeft size={18} /><span className="hide-on-mobile">Anterior</span></button>
               {isFlipped ? (
                 <div className="flash-rate" role="group" aria-label="¿Qué tan bien la sabías?">
-                  <button id="btn-rate-hard" type="button" className="rate-btn is-hard" onClick={() => handleRate('hard')}>
-                    Difícil
-                  </button>
-                  <button id="btn-rate-medium" type="button" className="rate-btn is-medium" onClick={() => handleRate('medium')}>
-                    Dudosa
-                  </button>
-                  <button id="btn-rate-easy" type="button" className="rate-btn is-easy" onClick={() => handleRate('easy')}>
-                    Dominada
-                  </button>
+                  <button id="btn-rate-hard" type="button" className="rate-btn is-hard" onClick={() => handleRate('hard')}>Difícil</button>
+                  <button id="btn-rate-medium" type="button" className="rate-btn is-medium" onClick={() => handleRate('medium')}>Dudosa</button>
+                  <button id="btn-rate-easy" type="button" className="rate-btn is-easy" onClick={() => handleRate('easy')}>Dominada</button>
                 </div>
               ) : (
-                <button type="button" className="btn-primary flash-reveal" onClick={() => setIsFlipped(true)}>
-                  Ver la clave
-                </button>
+                <button type="button" className="btn-primary flash-reveal" onClick={() => setIsFlipped(true)}>Ver la clave</button>
               )}
-
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={handleNext}
-                disabled={currentIndex === deck.length - 1}
-              >
-                <span className="hide-on-mobile">Siguiente</span>
-                <ChevronRight size={18} />
-              </button>
+              <button type="button" className="btn-secondary" onClick={handleNext} disabled={currentIndex === deck.length - 1}><span className="hide-on-mobile">Siguiente</span><ChevronRight size={18} /></button>
             </div>
           </>
         )}

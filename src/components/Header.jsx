@@ -18,6 +18,7 @@ export function Header({
   return (
     <header className="main-header" id="serums-main-header">
       <div className="header-inner">
+        <a className="skip-link" href="#contenido">Saltar al contenido</a>
         <button
           type="button"
           className="brand-section brand-home-btn"
@@ -33,7 +34,7 @@ export function Header({
               <span className="brand-name">CODESOFT</span>
               <span className="brand-badge">SERUMS</span>
             </div>
-            <p className="brand-subtitle">Medicina Humana · exámenes 2024-II a 2026-II</p>
+            <p className="brand-subtitle">Medicina Humana · banco oficial e IA</p>
           </div>
         </button>
 

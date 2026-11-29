@@ -114,6 +114,36 @@ export function HomeDashboard({
   const pearl = useMemo(() => getPearlOfTheDay(now), [now]);
   const mistakesCount = mistakes.length;
 
+  const studyFocus = useMemo(() => {
+    if (mistakesCount > 0) {
+      return {
+        label: 'Siguiente paso',
+        title: `${mistakesCount} ${mistakesCount === 1 ? 'error pendiente' : 'errores pendientes'}`,
+        detail: 'Repasa los fallos guardados antes de abrir otro simulacro.',
+        action: 'Repasar errores',
+        onClick: () => onGoToTab('mistakes')
+      };
+    }
+
+    if (stats.total === 0) {
+      return {
+        label: 'Siguiente paso',
+        title: 'Banco oficial de preguntas',
+        detail: 'Explora preguntas por tema antes de tu primer simulacro.',
+        action: 'Abrir modo tutor',
+        onClick: () => onGoToTab('tutor')
+      };
+    }
+
+    return {
+      label: 'Siguiente paso',
+      title: 'Revisa tu progreso',
+      detail: 'Compara notas y elige qué área merece otra sesión.',
+      action: 'Ver progreso',
+      onClick: () => onGoToTab('analytics')
+    };
+  }, [mistakesCount, onGoToTab, stats.total]);
+
   const statusLine = stats.last
     ? `Tu último simulacro fue ${formatRelativeDay(stats.last.date)}: ${Number(stats.last.score).toFixed(2)} de 20. Sigue con casos nuevos creados por la IA.`
     : 'La IA crea casos nuevos en cada sesión, a partir de las normas del MINSA y de lo que más viene en el examen.';
@@ -142,11 +172,13 @@ export function HomeDashboard({
           <img className="home-hero-img" src="/img/portada-ia.jpg" alt="" aria-hidden="true" width="1376" height="768" />
 
           <div className="home-hero-content">
-            <span className="eyebrow">{todayLabel}</span>
+            <span className="home-context">Panel de estudio · {todayLabel}</span>
             <h1 id="home-greeting" className="home-greeting">
-              {greeting}{firstName ? `, ${firstName}` : ''}
+              Preparación SERUMS para Medicina Humana
             </h1>
-            <p className="home-lead">{statusLine}</p>
+            <p className="home-lead">
+              {firstName ? `${greeting}, ${firstName}. ` : ''}{statusLine}
+            </p>
 
             <div className="home-ai-pick" aria-label="Temas que te propone la IA">
               <span className="home-ai-pick-label">
@@ -194,6 +226,19 @@ export function HomeDashboard({
               >
                 <Play size={16} />
                 <span>Simulacro {LATEST_EXAM.short}</span>
+              </button>
+            </div>
+
+            <div className="home-study-route">
+              <Target size={18} aria-hidden="true" />
+              <div className="home-study-route-copy">
+                <span>{studyFocus.label}</span>
+                <strong>{studyFocus.title}</strong>
+                <p>{studyFocus.detail}</p>
+              </div>
+              <button type="button" onClick={studyFocus.onClick}>
+                <span>{studyFocus.action}</span>
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
           </div>

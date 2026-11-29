@@ -1,20 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useMemo } from 'react';
 import { Header } from './components/Header';
 import { NavigationBar } from './components/NavigationBar';
-import { ExamSimulator } from './components/ExamSimulator/ExamSimulator';
-import { TutorMode } from './components/TutorMode/TutorMode';
-import { Flashcards } from './components/Flashcards/Flashcards';
-import { MistakeBank } from './components/MistakeBank/MistakeBank';
-import { AnalyticsDashboard } from './components/Analytics/AnalyticsDashboard';
-import { QuestionFinder } from './components/QuestionFinder/QuestionFinder';
-import { ExportModal } from './components/ExportModal/ExportModal';
-import { DocsModal } from './components/DocsModal/DocsModal';
-import { AuthModal } from './components/Auth/AuthModal';
 import { AuthGate } from './components/Auth/AuthGate';
-import { AiExamGenerator } from './components/AiExamGenerator/AiExamGenerator';
-import { AcademiesRanking } from './components/AcademiesRanking/AcademiesRanking';
-import { HomeDashboard } from './components/HomeDashboard/HomeDashboard';
-import { QUESTIONS_DATA } from './data/questionsData';
 import { CAREERS } from './data/careers';
 import { CareerContext } from './context/CareerContext';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -27,9 +14,23 @@ import {
 } from './services/userSyncService';
 import { EcgHeartbeatLoader } from './components/Common/AnimatedIcons';
 
+const ExamSimulator = lazy(() => import('./components/ExamSimulator/ExamSimulator').then((module) => ({ default: module.ExamSimulator })));
+const TutorMode = lazy(() => import('./components/TutorMode/TutorMode').then((module) => ({ default: module.TutorMode })));
+const Flashcards = lazy(() => import('./components/Flashcards/Flashcards').then((module) => ({ default: module.Flashcards })));
+const MistakeBank = lazy(() => import('./components/MistakeBank/MistakeBank').then((module) => ({ default: module.MistakeBank })));
+const AnalyticsDashboard = lazy(() => import('./components/Analytics/AnalyticsDashboard').then((module) => ({ default: module.AnalyticsDashboard })));
+const QuestionFinder = lazy(() => import('./components/QuestionFinder/QuestionFinder').then((module) => ({ default: module.QuestionFinder })));
+const ExportModal = lazy(() => import('./components/ExportModal/ExportModal').then((module) => ({ default: module.ExportModal })));
+const DocsModal = lazy(() => import('./components/DocsModal/DocsModal').then((module) => ({ default: module.DocsModal })));
+const AuthModal = lazy(() => import('./components/Auth/AuthModal').then((module) => ({ default: module.AuthModal })));
+const AiExamGenerator = lazy(() => import('./components/AiExamGenerator/AiExamGenerator').then((module) => ({ default: module.AiExamGenerator })));
+const AcademiesRanking = lazy(() => import('./components/AcademiesRanking/AcademiesRanking').then((module) => ({ default: module.AcademiesRanking })));
+const HomeDashboard = lazy(() => import('./components/HomeDashboard/HomeDashboard').then((module) => ({ default: module.HomeDashboard })));
+
 export function App() {
   // Autenticación de Usuario (Supabase Auth / Google OAuth)
   const { user, loading: authLoading, isAuthenticated, isAdmin } = useAuth();
+  const isLoginPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'login';
 
   // Tema y Accesibilidad
   // v2: el rediseño arranca en el tema claro; el oscuro sigue a un clic
@@ -46,6 +47,9 @@ export function App() {
   const [customAiExam, setCustomAiExam] = useState(null);
   const [aiAutoStart, setAiAutoStart] = useState(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [hasOpenedExam, setHasOpenedExam] = useState(false);
+  const [questionsData, setQuestionsData] = useState(null);
+  const [questionsError, setQuestionsError] = useState(false);
 
   // La app está enfocada en Medicina Humana: banco oficial y prompts de IA de medicina
   const career = CAREERS.medicina;
@@ -60,6 +64,25 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  // El banco se descarga de forma diferida después de resolver la sesión.
+  useEffect(() => {
+    if (!isAuthenticated || isLoginPreview) return undefined;
+
+    let isMounted = true;
+    import('./data/questionsData')
+      .then(({ QUESTIONS_DATA: data }) => {
+        if (isMounted) setQuestionsData(data);
+      })
+      .catch((error) => {
+        console.error('No se pudo cargar el banco de preguntas:', error);
+        if (isMounted) setQuestionsError(true);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthenticated, isLoginPreview]);
 
   // Cargar y sincronizar datos del médico desde Supabase Cloud al iniciar sesión
   useEffect(() => {
@@ -157,14 +180,15 @@ export function App() {
 
   const handleStartCustomExam = (generatedQuestions) => {
     setCustomAiExam(generatedQuestions);
+    setHasOpenedExam(true);
     window.scrollTo({ top: 0 });
     setActiveTab('exam');
   };
 
   // Banco oficial de Medicina Humana (2024-II a 2026-II)
   const careerQuestions = useMemo(
-    () => QUESTIONS_DATA.filter((q) => (q.career || 'medicina') === careerId),
-    [careerId]
+    () => (questionsData || []).filter((q) => (q.career || 'medicina') === careerId),
+    [careerId, questionsData]
   );
 
   // Preguntas oficiales del proceso elegido (tutor y flashcards)
@@ -190,12 +214,21 @@ export function App() {
     );
   }
 
-  // En desarrollo, /?preview=login muestra la pantalla de acceso sin cerrar la sesión
-  const isLoginPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'login';
-
   // Si no está autenticado, exigir inicio de sesión / creación de cuenta
   if (!isAuthenticated || isLoginPreview) {
     return <AuthGate />;
+  }
+
+  if (!questionsData) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-card" role={questionsError ? 'alert' : 'status'}>
+          <EcgHeartbeatLoader size={44} color="var(--primary)" />
+          <p>{questionsError ? 'No se pudo abrir el banco' : 'CODESOFT SERUMS'}</p>
+          <span>{questionsError ? 'Recarga la página para intentarlo otra vez.' : 'Preparando preguntas oficiales…'}</span>
+        </div>
+      </div>
+    );
   }
 
   const handleToggleDocs = () => setIsDocsOpen((open) => !open);
@@ -203,6 +236,7 @@ export function App() {
 
   const goToTab = (tab) => {
     if (tab !== activeTab) window.scrollTo({ top: 0 });
+    if (tab === 'exam') setHasOpenedExam(true);
     setActiveTab(tab);
     setIsMobileMenuOpen(false);
   };
@@ -262,26 +296,31 @@ export function App() {
       />
 
       <main id="contenido" className={`content-wrapper ${activeTab === 'ai' || activeTab === 'home' ? 'is-fit' : ''}`}>
-        {/* El simulacro queda montado al cambiar de módulo: no se pierden respuestas ni el cronómetro */}
-        <div className="view-enter" hidden={activeTab !== 'exam'}>
-          <ExamSimulator
-            key={isCustomExam ? 'custom-ai-exam' : selectedYear}
-            isActive={activeTab === 'exam' && !isDocsOpen}
-            isCustomExam={isCustomExam}
-            questions={examQuestions}
-            savedQuestions={savedQuestions}
-            onToggleSave={handleToggleSave}
-            onRecordMistakes={handleRecordMistakes}
-            onSaveExamHistory={handleSaveExamHistory}
-            fontSize={fontSize}
-            onSwitchToTutor={() => setActiveTab('tutor')}
-            selectedYear={selectedYear}
-            onSelectYear={handleSelectYear}
-          />
-        </div>
+        {/* Se carga al abrirse y permanece montado al cambiar de módulo. */}
+        {hasOpenedExam && (
+          <div className="view-enter" hidden={activeTab !== 'exam'}>
+            <Suspense fallback={<div className="module-loading" role="status">Abriendo simulacro…</div>}>
+              <ExamSimulator
+                key={isCustomExam ? 'custom-ai-exam' : selectedYear}
+                isActive={activeTab === 'exam' && !isDocsOpen}
+                isCustomExam={isCustomExam}
+                questions={examQuestions}
+                savedQuestions={savedQuestions}
+                onToggleSave={handleToggleSave}
+                onRecordMistakes={handleRecordMistakes}
+                onSaveExamHistory={handleSaveExamHistory}
+                fontSize={fontSize}
+                onSwitchToTutor={() => goToTab('tutor')}
+                selectedYear={selectedYear}
+                onSelectYear={handleSelectYear}
+              />
+            </Suspense>
+          </div>
+        )}
 
         {activeTab !== 'exam' && (
           <div className="view-enter" key={activeTab}>
+            <Suspense fallback={<div className="module-loading" role="status">Cargando módulo…</div>}>
             {activeTab === 'home' && (
               <HomeDashboard
                 examHistory={examHistory}
@@ -357,6 +396,7 @@ export function App() {
             {activeTab === 'academies' && (
               <AcademiesRanking />
             )}
+            </Suspense>
           </div>
         )}
       </main>
@@ -366,28 +406,36 @@ export function App() {
         <span>Elaborado por <strong>Dagner Aníbal Chumán Lluen</strong>, Ingeniero de Sistemas Full Stack</span>
       </footer>
 
-      <DocsModal
-        isOpen={isDocsOpen}
-        onClose={handleCloseDocs}
-        showTechnical={isAdmin || import.meta.env.DEV}
-        onGoToTab={(tab) => {
-          setIsDocsOpen(false);
-          goToTab(tab);
-        }}
-      />
+      {isDocsOpen && (
+        <Suspense fallback={null}>
+          <DocsModal
+            isOpen={isDocsOpen}
+            onClose={handleCloseDocs}
+            showTechnical={isAdmin || import.meta.env.DEV}
+            onGoToTab={(tab) => {
+              setIsDocsOpen(false);
+              goToTab(tab);
+            }}
+          />
+        </Suspense>
+      )}
 
       {showExportModal && (
-        <ExportModal
-          allQuestions={careerQuestions}
-          onClose={() => setShowExportModal(false)}
-        />
+        <Suspense fallback={null}>
+          <ExportModal
+            allQuestions={careerQuestions}
+            onClose={() => setShowExportModal(false)}
+          />
+        </Suspense>
       )}
 
       {showAuthModal && (
-        <AuthModal
-          isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-        />
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={showAuthModal}
+            onClose={() => setShowAuthModal(false)}
+          />
+        </Suspense>
       )}
 
     </div>

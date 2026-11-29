@@ -4,6 +4,7 @@ import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
 import { fetchCloudAiQuestions, isSupabaseConfigured } from '../../services/supabaseClient';
 import { sanitizeMedicalSearch } from '../../utils/securitySanitizer';
 import { PulseRadarLoader } from '../Common/AnimatedIcons';
+import { ReferencePanel } from '../Common/ReferencePanel';
 
 const PAGE_SIZE = 40;
 const TRIVIAL_EXPLANATION = /^La respuesta correcta es la opción [A-D]\b/;
@@ -271,7 +272,7 @@ export function QuestionFinder({
         const mExplanation = mq.explanation && !TRIVIAL_EXPLANATION.test(mq.explanation.trim()) ? mq.explanation : '';
         const mPearl = mq.pearl && mq.pearl !== mq.explanation ? mq.pearl : '';
         const mSaved = !!savedQuestions[mq.id];
-        const hasNotes = mq.whyThisQuestion || mExplanation || mPearl || mq.references;
+        const hasNotes = mq.whyThisQuestion || mExplanation || mPearl || mq.references || !isOfficial(mq);
 
         return (
           <div className="modal-backdrop" onClick={() => setActiveQuestionModal(null)}>
@@ -375,13 +376,9 @@ export function QuestionFinder({
                       <p className="feedback-body">{mPearl}</p>
                     </div>
                   )}
-                  {mq.references && (
-                    <div className="feedback-block">
-                      <div className="feedback-title">
-                        <BookOpen size={15} />
-                        <span>Norma de referencia</span>
-                      </div>
-                      <p className="feedback-body" style={{ fontSize: '0.9375rem' }}>{mq.references}</p>
+                  {(mq.references || !isOfficial(mq)) && (
+                    <div className="feedback-block reference-feedback-block">
+                      <ReferencePanel references={mq.references} sourceIds={mq.referenceSourceIds} />
                     </div>
                   )}
                 </section>
