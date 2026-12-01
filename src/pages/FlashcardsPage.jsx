@@ -3,12 +3,12 @@ import {
   RotateCcw, Shuffle, Sparkles, CheckCircle2, ChevronLeft, ChevronRight,
   Layers, BookOpen, ExternalLink, Trash2, LoaderCircle
 } from 'lucide-react';
-import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
-import { ALL_TOPIC_SUGGESTIONS } from '../../data/normasClave';
-import { getReferenceSources } from '../../data/referenceSources';
-import { generateSingleQuestion, getAiActivity, subscribeAiActivity } from '../../services/aiService';
-import { useCareer } from '../../context/CareerContext';
-import { ExplanationContent } from '../Common/ExplanationContent';
+import { CATEGORIES, EXAM_YEARS } from '../data/categories';
+import { ALL_TOPIC_SUGGESTIONS } from '../data/normasClave';
+import { getReferenceSources } from '../data/referenceSources';
+import { generateSingleQuestion, getAiActivity, subscribeAiActivity } from '../services/aiService';
+import { useCareer } from '../context/CareerContext';
+import { ExplanationContent } from '../components/Common/ExplanationContent';
 
 const TRIVIAL_EXPLANATION = /^La respuesta correcta es la opción [A-D]\b/;
 const EMPTY_STATS = { easy: 0, medium: 0, hard: 0 };
@@ -28,7 +28,7 @@ function readAiFlashcards() {
   }
 }
 
-export function Flashcards({ questions, selectedYear, onSelectYear }) {
+export function FlashcardsPage({ questions, selectedYear, onSelectYear }) {
   const career = useCareer();
   const isMedicine = career.id === 'medicina';
   const [deckMode, setDeckMode] = useState('official');
@@ -216,141 +216,150 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
   const progressPct = deck.length > 0 ? Math.round(((currentIndex + 1) / deck.length) * 100) : 0;
   const topicSuggestions = isMedicine ? ALL_TOPIC_SUGGESTIONS : career.topics;
 
-  const filters = deckMode === 'official' ? (
-    <div className="tutor-filter-bar flash-filter-bar">
-      {onSelectYear && (
-        <div className="filter-row" role="radiogroup" aria-label="Examen">
-          <span className="filter-row-label">Examen</span>
-          {EXAM_YEARS.filter((year) => !year.isCloud).map((year) => {
-            const isSelected = selectedYear === year.id;
-            return (
-              <button
-                key={year.id}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                className={`chip ${isSelected ? 'is-active' : ''}`}
-                onClick={() => onSelectYear(year.id)}
-              >
-                {year.short || year.name}{year.latest && <span className="chip-tag">Último</span>}
-              </button>
-            );
-          })}
+  const rail = (
+    <aside className="ws-rail flash-rail" aria-label="Mazo de flashcards">
+      <div className="ws-rail-head">
+        <div className="ws-rail-title-row">
+          <span className="ws-kicker">Repaso activo</span>
+          <span className="ws-mono-pill">{deck.length} tarj.</span>
         </div>
-      )}
-      <div className="filter-row" role="radiogroup" aria-label="Área del temario">
-        <span className="filter-row-label">Área</span>
-        {Object.values(CATEGORIES).map((category) => {
-          const count = categoryCounts[category.id] || 0;
-          if (category.id !== 'all' && count === 0) return null;
-          const isSelected = selectedCategory === category.id;
-          return (
-            <button
-              key={category.id}
-              id={`flashcard-cat-${category.id}`}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              className={`chip ${isSelected ? 'is-active' : ''}`}
-              onClick={() => handleCategoryChange(category.id)}
-            >
-              {category.shortName}<span className="chip-count">{count}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  ) : (
-    <form className="tutor-filter-bar flash-filter-bar flash-ai-bar" onSubmit={handleGenerateCard}>
-      <div className="filter-row filter-row-field">
-        <label className="filter-row-label" htmlFor="flash-ai-topic">Tema</label>
-        <input
-          id="flash-ai-topic"
-          type="text"
-          className="filter-input"
-          list="flash-ai-suggestions"
-          value={aiTopic}
-          onChange={(event) => setAiTopic(event.target.value)}
-          maxLength={120}
-          placeholder="Opcional. Ej. hipertensión arterial o diabetes tipo 2"
-          disabled={isGenerating}
-        />
-        <datalist id="flash-ai-suggestions">
-          {topicSuggestions.map((item, idx) => (
-            <option key={idx} value={item.topic}>{item.label}</option>
-          ))}
-        </datalist>
-        <button type="submit" className="btn-primary filter-submit" disabled={isGenerating}>
-          {isGenerating ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
-          <span>{isGenerating ? (cooldownLeft > 0 ? `En ${cooldownLeft}s…` : 'Generando…') : 'Crear tarjeta'}</span>
-        </button>
-      </div>
-      <div className="filter-row" role="radiogroup" aria-label="Área de la tarjeta">
-        <span className="filter-row-label">Área</span>
-        {Object.values(CATEGORIES).map((category) => {
-          const isSelected = selectedCategory === category.id;
-          return (
-            <button
-              key={category.id}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              className={`chip ${isSelected ? 'is-active' : ''}`}
-              onClick={() => handleCategoryChange(category.id)}
-              disabled={isGenerating}
-            >
-              {category.shortName}<span className="chip-count">{categoryCounts[category.id] || 0}</span>
-            </button>
-          );
-        })}
-      </div>
-      {generationError && <p className="flash-ai-error" role="alert">{generationError}</p>}
-    </form>
-  );
+        <h1 className="ws-rail-title">Flashcards</h1>
 
-  const pageHead = (
-    <header className="flash-page-head">
-      <div>
-        <span className="eyebrow">Repaso activo</span>
-        <h1 className="page-title">Flashcards</h1>
+        <div className="flash-mode-switch" role="tablist" aria-label="Origen de las tarjetas">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={deckMode === 'official'}
+            className={deckMode === 'official' ? 'is-active' : ''}
+            onClick={() => handleModeChange('official')}
+          >
+            <BookOpen size={14} /><span>Oficial</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={deckMode === 'ai'}
+            className={deckMode === 'ai' ? 'is-active' : ''}
+            onClick={() => handleModeChange('ai')}
+          >
+            <Sparkles size={14} /><span>IA</span><small>{careerAiCards.length}</small>
+          </button>
+        </div>
       </div>
-      <div className="flash-mode-switch" role="tablist" aria-label="Origen de las tarjetas">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={deckMode === 'official'}
-          className={deckMode === 'official' ? 'is-active' : ''}
-          onClick={() => handleModeChange('official')}
-        >
-          <BookOpen size={16} /><span>Banco oficial</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={deckMode === 'ai'}
-          className={deckMode === 'ai' ? 'is-active' : ''}
-          onClick={() => handleModeChange('ai')}
-        >
-          <Sparkles size={16} /><span>Generadas por IA</span><small>{careerAiCards.length}</small>
-        </button>
+
+      <div className="ws-rail-scroll">
+        {deckMode === 'official' ? (
+          onSelectYear && (
+            <section className="ws-rail-section" aria-label="Examen">
+              <span className="ws-rail-label">Examen oficial</span>
+              <div className="ws-seg-grid" role="radiogroup" aria-label="Examen">
+                {EXAM_YEARS.filter((year) => !year.isCloud).map((year) => {
+                  const isSelected = selectedYear === year.id;
+                  return (
+                    <button
+                      key={year.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      className={`ws-seg-btn ${isSelected ? 'is-active' : ''}`}
+                      onClick={() => onSelectYear(year.id)}
+                    >
+                      <span>{year.short || year.name}</span>
+                      {year.latest && <span className="ws-seg-dot" title="Último examen" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )
+        ) : (
+          <form className="ws-rail-section flash-ai-form" onSubmit={handleGenerateCard}>
+            <label className="ws-rail-label" htmlFor="flash-ai-topic">Crear tarjeta con IA</label>
+            <input
+              id="flash-ai-topic"
+              type="text"
+              className="ws-text-input"
+              list="flash-ai-suggestions"
+              value={aiTopic}
+              onChange={(event) => setAiTopic(event.target.value)}
+              maxLength={120}
+              placeholder="Ej. HTA, DM2 o anemia…"
+              disabled={isGenerating}
+            />
+            <datalist id="flash-ai-suggestions">
+              {topicSuggestions.map((item, idx) => (
+                <option key={idx} value={item.topic}>{item.label}</option>
+              ))}
+            </datalist>
+            <button type="submit" className="btn-primary ws-rail-cta" disabled={isGenerating}>
+              {isGenerating ? <LoaderCircle size={15} className="spin" /> : <Sparkles size={15} />}
+              <span>{isGenerating ? (cooldownLeft > 0 ? `En ${cooldownLeft}s…` : 'Generando…') : 'Crear tarjeta IA'}</span>
+            </button>
+            {generationError && <p className="flash-ai-error" role="alert">{generationError}</p>}
+          </form>
+        )}
+
+        <section className="ws-rail-section" aria-label="Área del temario">
+          <span className="ws-rail-label">Área clínica</span>
+          <div className="ws-cat-list" role="radiogroup" aria-label="Área del temario">
+            {Object.values(CATEGORIES).map((category) => {
+              const count = categoryCounts[category.id] || 0;
+              if (deckMode === 'official' && category.id !== 'all' && count === 0) return null;
+              const isSelected = selectedCategory === category.id;
+              return (
+                <button
+                  key={category.id}
+                  id={`flashcard-cat-${category.id}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  className={`ws-cat-item ${isSelected ? 'is-active' : ''}`}
+                  onClick={() => handleCategoryChange(category.id)}
+                  disabled={isGenerating}
+                >
+                  <span className="ws-cat-dot" style={{ backgroundColor: category.color }} aria-hidden="true" />
+                  <span className="ws-cat-name">{category.shortName}</span>
+                  <span className="ws-cat-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       </div>
-    </header>
+
+      <div className="ws-rail-footer flash-rail-footer">
+        <div className="flash-tally-grid" aria-label="Calificación de esta sesión">
+          <div className="flash-tally-cell is-easy"><strong>{masteryStats.easy}</strong><span>Dom.</span></div>
+          <div className="flash-tally-cell is-medium"><strong>{masteryStats.medium}</strong><span>Dud.</span></div>
+          <div className="flash-tally-cell is-hard"><strong>{masteryStats.hard}</strong><span>Dif.</span></div>
+        </div>
+        <div className="flash-rail-tools">
+          <button id="btn-shuffle-flashcards" type="button" className="action-btn action-btn-sm" onClick={handleShuffle}>
+            <Shuffle size={14} /><span>Mezclar</span>
+          </button>
+          <button type="button" className="action-btn action-btn-sm" onClick={handleResetProgress} aria-label="Reiniciar mazo" title="Reiniciar mazo">
+            <RotateCcw size={14} /><span>Reiniciar</span>
+          </button>
+        </div>
+      </div>
+    </aside>
   );
 
   if (!currentQ) {
     return (
-      <div className={`flashcards-view ${deckMode === 'ai' ? 'is-ai-mode' : ''}`} id="flashcards-view">
-        {pageHead}
-        {filters}
-        <section className="flash-empty-state">
-          <span className="flash-empty-icon">{deckMode === 'ai' ? <Sparkles size={22} /> : <Layers size={22} />}</span>
-          <h2>{deckMode === 'ai' ? 'Tu mazo de IA empieza aquí' : 'No hay tarjetas en este mazo'}</h2>
-          <p>{deckMode === 'ai'
-            ? 'Elige un área, escribe un tema y crea una pregunta con clave, explicación y referencias oficiales verificadas.'
-            : 'Prueba otro examen o área para encontrar tarjetas del banco oficial.'}</p>
-          {deckMode === 'official' && selectedCategory !== 'all' && (
-            <button type="button" className="btn-secondary" onClick={() => handleCategoryChange('all')}>Ver todas las áreas</button>
-          )}
+      <div className={`ws-split flashcards-view ${deckMode === 'ai' ? 'is-ai-mode' : ''}`} id="flashcards-view">
+        {rail}
+        <section className="ws-stage flash-stage">
+          <div className="flash-empty-state">
+            <span className="flash-empty-icon">{deckMode === 'ai' ? <Sparkles size={22} /> : <Layers size={22} />}</span>
+            <h2>{deckMode === 'ai' ? 'Tu mazo de IA empieza aquí' : 'No hay tarjetas en este mazo'}</h2>
+            <p>{deckMode === 'ai'
+              ? 'Elige un área en el panel izquierdo, escribe un tema y crea una tarjeta con clave, fundamento y referencias MINSA verificadas.'
+              : 'Prueba otro examen o área para encontrar tarjetas del banco oficial.'}</p>
+            {deckMode === 'official' && selectedCategory !== 'all' && (
+              <button type="button" className="btn-secondary" onClick={() => handleCategoryChange('all')}>Ver todas las áreas</button>
+            )}
+          </div>
         </section>
       </div>
     );
@@ -371,14 +380,13 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
   const officialExamUrl = isOfficial ? OFFICIAL_EXAM_PDFS[currentQ.year] : '';
 
   return (
-    <div className={`flashcards-view ${deckMode === 'ai' ? 'is-ai-mode' : ''}`} id="flashcards-view">
-      {pageHead}
-      {filters}
+    <div className={`ws-split flashcards-view ${deckMode === 'ai' ? 'is-ai-mode' : ''}`} id="flashcards-view">
+      {rail}
 
-      <div className="flash-stage">
+      <section className="ws-stage flash-stage" aria-label="Tarjeta activa">
         {isFinished ? (
           <section className="panel-card flash-summary" aria-labelledby="flash-summary-title">
-            <span className="eyebrow">Mazo terminado</span>
+            <span className="ws-kicker">Mazo terminado</span>
             <h2 id="flash-summary-title" className="flash-summary-title">
               Repasaste {totalRated} {totalRated === 1 ? 'tarjeta' : 'tarjetas'}.
             </h2>
@@ -401,19 +409,18 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
           <>
             <div className="flash-toolbar">
               <div className="flash-progress">
-                <span className="flash-count">Tarjeta {currentIndex + 1} de {deck.length}</span>
+                <span className="flash-count">Tarjeta {currentIndex + 1} / {deck.length}</span>
                 <div className="progress-track" aria-hidden="true"><div className="progress-fill" style={{ width: `${progressPct}%` }} /></div>
               </div>
-              <div className="flash-tally" aria-label="Calificación de esta sesión">
-                <span className="flash-tally-item is-easy">Dominadas <strong>{masteryStats.easy}</strong></span>
-                <span className="flash-tally-item is-medium">Dudosas <strong>{masteryStats.medium}</strong></span>
-                <span className="flash-tally-item is-hard">Difíciles <strong>{masteryStats.hard}</strong></span>
-              </div>
-              <div className="flash-tools">
-                {deckMode === 'ai' && <button type="button" className="action-btn flash-delete-btn" onClick={handleDeleteCurrentCard} aria-label="Eliminar esta tarjeta" title="Eliminar esta tarjeta"><Trash2 size={15} /></button>}
-                <button id="btn-shuffle-flashcards" type="button" className="action-btn" onClick={handleShuffle}><Shuffle size={15} /><span>Mezclar</span></button>
-                <button type="button" className="action-btn" onClick={handleResetProgress} aria-label="Volver a la primera tarjeta" title="Volver a la primera tarjeta"><RotateCcw size={15} /></button>
-              </div>
+              <span className="keyboard-shortcuts-hint">
+                <kbd>Espacio</kbd> voltear <kbd>←</kbd><kbd>→</kbd> mover <kbd>1</kbd>–<kbd>3</kbd> calificar
+              </span>
+              {deckMode === 'ai' && (
+                <button type="button" className="action-btn action-btn-sm flash-delete-btn" onClick={handleDeleteCurrentCard} aria-label="Eliminar esta tarjeta" title="Eliminar esta tarjeta">
+                  <Trash2 size={14} />
+                  <span>Borrar</span>
+                </button>
+              )}
             </div>
 
             <div
@@ -458,18 +465,18 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
                   <div className="flashcard-answer-box"><strong>{currentQ.correctAnswer}.</strong> {correctOptionText}</div>
                   {explanation && (
                     <div className="flashcard-explanation">
-                      <div className="flashcard-detail-heading"><BookOpen size={15} /><span>Fundamento</span></div>
+                      <div className="flashcard-detail-heading"><BookOpen size={14} /><span>Fundamento</span></div>
                       <ExplanationContent text={explanation} />
                     </div>
                   )}
                   {pearl && (
                     <div className="flashcard-pearl-box">
-                      <div className="feedback-title"><Sparkles size={15} /><span>Perla para el examen</span></div>
+                      <div className="feedback-title"><Sparkles size={14} /><span>Perla para el examen</span></div>
                       <p className="feedback-body">{pearl}</p>
                     </div>
                   )}
                   <section className="flashcard-citations" aria-label="Fuentes de la tarjeta">
-                    <div className="flashcard-citations-heading"><BookOpen size={15} /><span>{isOfficial ? 'Fuente del banco oficial' : (referenceSources.length ? 'Referencias oficiales' : 'Cita pendiente de verificar')}</span></div>
+                    <div className="flashcard-citations-heading"><BookOpen size={14} /><span>{isOfficial ? 'Fuente del banco oficial' : (referenceSources.length ? 'Referencias oficiales' : 'Cita pendiente de verificar')}</span></div>
                     {isOfficial && (
                       <div className="flashcard-official-citation">
                         {officialExamUrl ? (
@@ -517,7 +524,9 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
             </div>
 
             <div className="flash-actions">
-              <button type="button" className="btn-secondary" onClick={handlePrev} disabled={currentIndex === 0}><ChevronLeft size={18} /><span className="hide-on-mobile">Anterior</span></button>
+              <button type="button" className="btn-secondary" onClick={handlePrev} disabled={currentIndex === 0}>
+                <ChevronLeft size={16} /><span className="hide-on-mobile">Anterior</span>
+              </button>
               {isFlipped ? (
                 <div className="flash-rate" role="group" aria-label="¿Qué tan bien la sabías?">
                   <button id="btn-rate-hard" type="button" className="rate-btn is-hard" onClick={() => handleRate('hard')}>Difícil</button>
@@ -527,11 +536,15 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
               ) : (
                 <button type="button" className="btn-primary flash-reveal" onClick={() => setIsFlipped(true)}>Ver la clave</button>
               )}
-              <button type="button" className="btn-secondary" onClick={handleNext} disabled={currentIndex === deck.length - 1}><span className="hide-on-mobile">Siguiente</span><ChevronRight size={18} /></button>
+              <button type="button" className="btn-secondary" onClick={handleNext} disabled={currentIndex === deck.length - 1}>
+                <span className="hide-on-mobile">Siguiente</span><ChevronRight size={16} />
+              </button>
             </div>
           </>
         )}
-      </div>
+      </section>
     </div>
   );
 }
+
+export default FlashcardsPage;

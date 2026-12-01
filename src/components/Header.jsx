@@ -1,6 +1,7 @@
 import React from 'react';
-import { Stethoscope, Moon, Sun, Printer, Menu, X, BookOpen } from 'lucide-react';
+import { Moon, Sun, Printer, Menu, X, BookOpen } from 'lucide-react';
 import { AuthButton } from './Auth/AuthButton';
+import { NavigationBar } from './NavigationBar';
 
 export function Header({
   theme,
@@ -11,14 +12,20 @@ export function Header({
   onOpenAuthModal,
   isMobileMenuOpen,
   onToggleMobileMenu,
+  onCloseMobileMenu,
   career,
   canExport = true,
-  onGoHome = () => {}
+  onGoHome = () => {},
+  activeTab,
+  onSelectTab,
+  mistakesCount = 0,
+  bankCount = 0
 }) {
   return (
     <header className="main-header" id="serums-main-header">
       <div className="header-inner">
         <a className="skip-link" href="#contenido">Saltar al contenido</a>
+
         <button
           type="button"
           className="brand-section brand-home-btn"
@@ -26,17 +33,21 @@ export function Header({
           aria-label="CODESOFT SERUMS: ir al inicio"
           title="Ir al inicio"
         >
-          <div className="brand-logo" aria-hidden="true">
-            <Stethoscope size={20} strokeWidth={2.25} />
-          </div>
-          <div className="brand-info">
-            <div className="brand-title-row">
-              <span className="brand-name">CODESOFT</span>
-              <span className="brand-badge">SERUMS</span>
-            </div>
-            <p className="brand-subtitle">Medicina Humana · banco oficial e IA</p>
-          </div>
+          <span className="mark brand-mark" data-mark="dots" aria-hidden="true" />
+          <span className="brand-title-row">
+            <span className="brand-name">CODESOFT</span>
+            <span className="brand-badge">SERUMS</span>
+          </span>
         </button>
+
+        <NavigationBar
+          activeTab={activeTab}
+          onSelectTab={onSelectTab}
+          mistakesCount={mistakesCount}
+          bankCount={bankCount}
+          onCloseMobileMenu={onCloseMobileMenu}
+          variant="inline"
+        />
 
         <div className="header-controls">
           <div className="desktop-controls-group">
@@ -48,8 +59,8 @@ export function Header({
               aria-pressed={isDocsActive}
               title={isDocsActive ? 'Cerrar la guía y volver' : 'Guía de uso y normas técnicas'}
             >
-              <BookOpen size={16} />
-              <span>{isDocsActive ? 'Cerrar guía' : 'Guía'}</span>
+              <BookOpen size={15} />
+              <span>{isDocsActive ? 'Cerrar' : 'Guía'}</span>
             </button>
 
             {canExport && (
@@ -61,7 +72,7 @@ export function Header({
                 title="Imprimir o exportar un examen"
                 aria-label="Imprimir o exportar un examen"
               >
-                <Printer size={17} />
+                <Printer size={15} />
               </button>
             )}
           </div>
@@ -74,7 +85,7 @@ export function Header({
             title={theme === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'}
             aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'}
           >
-            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
 
           <div className="desktop-controls-group">
@@ -89,7 +100,7 @@ export function Header({
             aria-label={isMobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
             aria-expanded={isMobileMenuOpen}
           >
-            {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            {isMobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
       </div>

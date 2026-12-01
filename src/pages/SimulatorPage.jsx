@@ -1,15 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Play, BookOpen, Check } from 'lucide-react';
-import { EXAM_YEARS } from '../../data/categories';
-import { ExamHeader } from './ExamHeader';
-import { QuestionCard } from './QuestionCard';
-import { QuestionMatrix } from './QuestionMatrix';
-import { ExamResultsModal } from './ExamResultsModal';
-import { useTimer } from '../../hooks/useTimer';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
-import { calculateScore } from '../../utils/scoring';
+import React, { useState } from 'react';
+import { Play, BookOpen, Check, Clock, Award, FileCheck2 } from 'lucide-react';
+import { EXAM_YEARS } from '../data/categories';
+import { ExamHeader } from '../components/ExamSimulator/ExamHeader';
+import { QuestionCard } from '../components/ExamSimulator/QuestionCard';
+import { QuestionMatrix } from '../components/ExamSimulator/QuestionMatrix';
+import { ExamResultsModal } from '../components/ExamSimulator/ExamResultsModal';
+import { useTimer } from '../hooks/useTimer';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { calculateScore } from '../utils/scoring';
 
-export function ExamSimulator({
+export function SimulatorPage({
   questions,
   savedQuestions,
   onToggleSave,
@@ -23,7 +23,7 @@ export function ExamSimulator({
   isCustomExam = false
 }) {
   const [isExamStarted, setIsExamStarted] = useState(false);
-  const [selectedDuration, setSelectedDuration] = useState(7200); // 120 min by default
+  const [selectedDuration, setSelectedDuration] = useState(7200);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [userAnswers, setUserAnswers] = useState({});
   const [flaggedQuestions, setFlaggedQuestions] = useState({});
@@ -31,13 +31,10 @@ export function ExamSimulator({
   const [showResultsModal, setShowResultsModal] = useState(false);
   const [examResults, setExamResults] = useState(null);
 
-  // Temporizador inicializado con la duracion seleccionada
   const timer = useTimer(selectedDuration, () => {
-    // Finalizacion automatica al expirar el tiempo
     handleFinishExam();
   });
 
-  // Iniciar temporizador al comenzar el examen
   const handleStartExam = () => {
     window.scrollTo({ top: 0 });
     setIsExamStarted(true);
@@ -48,7 +45,6 @@ export function ExamSimulator({
     timer.start();
   };
 
-  // Seleccionar opcion de respuesta
   const handleSelectOption = (letter) => {
     if (isReviewMode) return;
     const currentQ = questions[currentIndex];
@@ -60,23 +56,18 @@ export function ExamSimulator({
     }));
   };
 
-  // Alternar marca de pregunta dudosa
   const handleToggleFlag = () => {
     const currentQ = questions[currentIndex];
     if (!currentQ) return;
 
     setFlaggedQuestions((prev) => {
       const next = { ...prev };
-      if (next[currentQ.id]) {
-        delete next[currentQ.id];
-      } else {
-        next[currentQ.id] = true;
-      }
+      if (next[currentQ.id]) delete next[currentQ.id];
+      else next[currentQ.id] = true;
       return next;
     });
   };
 
-  // Controladores de navegacion
   const handleNext = () => {
     if (currentIndex < questions.length - 1) {
       setCurrentIndex((prev) => prev + 1);
@@ -89,14 +80,12 @@ export function ExamSimulator({
     }
   };
 
-  // Finalizar examen y calcular nota vigesimal
   const handleFinishExam = () => {
     timer.pause();
     const results = calculateScore(questions, userAnswers);
     setExamResults(results);
     setShowResultsModal(true);
 
-    // Registrar errores en el banco de fallos
     const failedQuestions = questions.filter((q) => {
       const ans = userAnswers[q.id];
       return ans && ans !== q.correctAnswer;
@@ -105,7 +94,6 @@ export function ExamSimulator({
       onRecordMistakes(failedQuestions);
     }
 
-    // Guardar en el historial de rendimiento
     if (onSaveExamHistory) {
       onSaveExamHistory({
         date: new Date().toISOString(),
@@ -118,7 +106,6 @@ export function ExamSimulator({
     }
   };
 
-  // Restart exam
   const handleRestartExam = () => {
     setUserAnswers({});
     setFlaggedQuestions({});
@@ -130,14 +117,12 @@ export function ExamSimulator({
     timer.start();
   };
 
-  // Enter review mode
   const handleReviewAnswers = () => {
     setShowResultsModal(false);
     setIsReviewMode(true);
     setCurrentIndex(0);
   };
 
-  // Setup keyboard shortcuts
   useKeyboardShortcuts({
     onSelectOption: handleSelectOption,
     onNext: handleNext,
@@ -151,38 +136,42 @@ export function ExamSimulator({
   const isSaved = currentQ ? !!savedQuestions[currentQ.id] : false;
   const selectedOption = currentQ ? userAnswers[currentQ.id] : null;
 
-  // El banco IA en la nube solo se consulta en el buscador; aquí van los cuadernillos oficiales
   const examOptions = EXAM_YEARS.filter((y) => !y.isCloud);
   const currentExamObj = examOptions.find((y) => y.id === selectedYear) || examOptions[0];
   const pointsPerQuestion = (20 / (questions.length || 100)).toFixed(2);
   const durationOptions = [
-    { value: 7200, label: '120 min', note: 'como el examen' },
-    { value: 5400, label: '90 min' },
-    { value: 10800, label: '180 min' },
-    { value: 36000, label: 'Sin límite' }
+    { value: 7200, label: '120 min', note: 'Oficial' },
+    { value: 5400, label: '90 min', note: 'Ritmo alto' },
+    { value: 10800, label: '180 min', note: 'Extendido' },
+    { value: 36000, label: 'Sin límite', note: 'Libre' }
   ];
   const durationLabel = durationOptions.find((d) => d.value === selectedDuration)?.label || '';
 
-  // Pantalla previa: elegir examen y condiciones
   if (!isExamStarted && !isReviewMode) {
     return (
-      <div className="exam-intro-screen">
-        <header className="page-head">
-          <div>
-            <span className="eyebrow">Simulacro</span>
-            <h1 className="page-title">Examen SERUMS de Medicina con cronómetro</h1>
-            <p className="page-lead">
-              Resuelve un cuadernillo oficial completo en las condiciones del examen: 100 preguntas, 120 minutos y nota de 0 a 20 al terminar.
-            </p>
+      <div className="sim-intro-workspace" id="exam-intro-screen">
+        <header className="sim-intro-bar">
+          <div className="sim-intro-title-group">
+            <span className="ws-kicker">Simulacro cronometrado</span>
+            <h1 className="sim-intro-title">Cuadernillos oficiales SERUMS de Medicina</h1>
+          </div>
+          <div className="sim-intro-specs" aria-label="Condiciones estándar">
+            <span><FileCheck2 size={14} /> 100 preguntas</span>
+            <span><Clock size={14} /> 120 minutos</span>
+            <span><Award size={14} /> Escala 0–20</span>
           </div>
         </header>
 
         <div className="exam-intro-grid">
-          <section aria-labelledby="exam-pick-title">
-            <h2 id="exam-pick-title" className="section-label">
-              <span className="step-dot">1</span>
-              Elige el examen
-            </h2>
+          <section className="panel-card sim-picker-panel" aria-labelledby="exam-pick-title">
+            <div className="sim-panel-head">
+              <h2 id="exam-pick-title" className="section-label">
+                <span className="step-dot">1</span>
+                Elige el cuadernillo
+              </h2>
+              <span className="ws-mono-pill">500 preguntas oficiales</span>
+            </div>
+
             <div className="exam-option-list" role="radiogroup" aria-labelledby="exam-pick-title">
               {examOptions.map((y) => {
                 const isSelected = !isCustomExam && selectedYear === y.id;
@@ -195,21 +184,21 @@ export function ExamSimulator({
                     className={`exam-option ${isSelected ? 'is-active' : ''} ${y.latest ? 'is-featured' : ''}`}
                     onClick={() => onSelectYear && onSelectYear(y.id)}
                   >
-                    <span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <span className="exam-option-copy">
+                      <span className="exam-option-head">
                         <span className="exam-option-year">{y.name}</span>
                         {y.latest && <span className="latest-badge">Último examen</span>}
                       </span>
                       <span className="exam-option-meta">
                         {y.id === 'all'
-                          ? '500 preguntas de los cinco procesos'
+                          ? '500 preguntas acumuladas (2024-II a 2026-II)'
                           : y.latest
-                            ? '100 preguntas con la clave del cuadernillo oficial del MINSA'
-                            : '100 preguntas · clave oficial'}
+                            ? '100 preguntas con clave oficial del cuadernillo MINSA'
+                            : '100 preguntas · clave oficial MINSA'}
                       </span>
                     </span>
                     <span className="exam-option-check" aria-hidden="true">
-                      <Check size={14} strokeWidth={3} />
+                      <Check size={13} strokeWidth={3} />
                     </span>
                   </button>
                 );
@@ -218,15 +207,17 @@ export function ExamSimulator({
           </section>
 
           <aside className="exam-summary panel-card" aria-labelledby="exam-summary-title">
-            <span className="eyebrow">Tu simulacro</span>
-            <h2 id="exam-summary-title" className="exam-summary-title">
-              {isCustomExam ? 'Reto generado con IA' : currentExamObj.name}
-            </h2>
-            {isCustomExam && (
-              <p style={{ margin: '-0.25rem 0 1rem', fontSize: '0.9375rem', color: 'var(--text-secondary)' }}>
-                Casos nuevos del generador IA. Elige un examen de la lista para volver a los oficiales.
-              </p>
-            )}
+            <div className="exam-summary-top">
+              <span className="ws-kicker">Configuración activa</span>
+              <h2 id="exam-summary-title" className="exam-summary-title">
+                {isCustomExam ? 'Reto generado con IA' : currentExamObj.name}
+              </h2>
+              {isCustomExam && (
+                <p className="sim-custom-note">
+                  Casos nuevos del generador IA. Selecciona un cuadernillo a la izquierda para volver a los oficiales.
+                </p>
+              )}
+            </div>
 
             <dl className="fact-rows">
               <div className="fact-row">
@@ -235,54 +226,60 @@ export function ExamSimulator({
               </div>
               <div className="fact-row">
                 <dt>Calificación</dt>
-                <dd>0 a 20 · {pointsPerQuestion} por acierto</dd>
+                <dd>0 a 20 · +{pointsPerQuestion}/acierto</dd>
               </div>
               <div className="fact-row">
-                <dt>Nota de referencia</dt>
-                <dd>11.00</dd>
+                <dt>Nota referencial</dt>
+                <dd>11.00 / 20.00</dd>
               </div>
             </dl>
 
-            <h3 className="section-label" style={{ fontSize: '1rem' }}>
-              <span className="step-dot">2</span>
-              Tiempo
-            </h3>
-            <div className="duration-options" role="radiogroup" aria-label="Tiempo del simulacro">
-              {durationOptions.map((dur) => {
-                const isSelected = selectedDuration === dur.value;
-                return (
-                  <button
-                    key={dur.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    className={`chip ${isSelected ? 'is-active' : ''}`}
-                    onClick={() => setSelectedDuration(dur.value)}
-                  >
-                    {dur.label}
-                  </button>
-                );
-              })}
+            <div className="sim-duration-block">
+              <h3 className="section-label">
+                <span className="step-dot">2</span>
+                Duración del cronómetro
+              </h3>
+              <div className="duration-options" role="radiogroup" aria-label="Tiempo del simulacro">
+                {durationOptions.map((dur) => {
+                  const isSelected = selectedDuration === dur.value;
+                  return (
+                    <button
+                      key={dur.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      className={`ws-dur-btn ${isSelected ? 'is-active' : ''}`}
+                      onClick={() => setSelectedDuration(dur.value)}
+                    >
+                      <strong>{dur.label}</strong>
+                      <span>{dur.note}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="sim-duration-note">
+                {selectedDuration === 7200
+                  ? 'Mismo tiempo que el examen nacional real.'
+                  : selectedDuration === 36000
+                    ? 'Práctica libre sin presión de cronómetro.'
+                    : `Cronómetro regresivo configurado a ${durationLabel}.`}
+              </p>
             </div>
-            <p style={{ marginTop: '0.6rem', fontSize: '0.875rem', color: 'var(--text-muted)' }}>
-              {selectedDuration === 7200 ? 'Mismo tiempo que el examen real.' : selectedDuration === 36000 ? 'Sin cronómetro: para practicar con calma.' : `Tendrás ${durationLabel} para responder.`}
-            </p>
 
-            <div style={{ display: 'grid', gap: '0.6rem', marginTop: '1.5rem' }}>
+            <div className="sim-cta-stack">
               <button
                 id="btn-start-exam"
                 type="button"
                 className="btn-primary"
                 onClick={handleStartExam}
                 disabled={questions.length === 0}
-                style={{ minHeight: '48px' }}
               >
-                <Play size={17} />
+                <Play size={16} />
                 <span>Empezar el simulacro</span>
               </button>
               {onSwitchToTutor && (
                 <button type="button" className="btn-secondary" onClick={onSwitchToTutor}>
-                  <BookOpen size={17} />
+                  <BookOpen size={16} />
                   <span>Estudiar en modo tutor</span>
                 </button>
               )}
@@ -309,7 +306,7 @@ export function ExamSimulator({
       />
 
       <div className="exam-grid-layout">
-        <main>
+        <div className="ws-stage">
           {currentQ && (
             <QuestionCard
               question={currentQ}
@@ -327,7 +324,7 @@ export function ExamSimulator({
               isReviewMode={isReviewMode}
             />
           )}
-        </main>
+        </div>
 
         <QuestionMatrix
           questions={questions}
@@ -350,3 +347,5 @@ export function ExamSimulator({
     </div>
   );
 }
+
+export default SimulatorPage;

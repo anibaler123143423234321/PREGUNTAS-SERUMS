@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
-import { QUESTIONS_DATA } from '../../data/questionsData';
+import { CATEGORIES, EXAM_YEARS } from '../data/categories';
+import { QUESTIONS_DATA } from '../data/questionsData';
 
 const LATEST_EXAM = EXAM_YEARS.find((y) => y.latest) || EXAM_YEARS[0];
 
@@ -10,7 +10,7 @@ function formatDuration(totalSeconds = 0) {
   return `${mins} min ${String(secs).padStart(2, '0')} s`;
 }
 
-export function AnalyticsDashboard({
+export function AnalyticsPage({
   examHistory = [],
   mistakesCount = 0,
   savedCount = 0
@@ -152,3 +152,5 @@ export function AnalyticsDashboard({
     </div>
   );
 }
+
+export default AnalyticsPage;

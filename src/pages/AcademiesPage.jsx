@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Star, CheckCircle2, AlertCircle, ExternalLink, Search, X, ChevronRight } from 'lucide-react';
-import { ACADEMIES_DATA, SERUMS_STRATEGY_TIPS, OFFICIAL_RESOURCES } from '../../data/academiesData';
+import { ACADEMIES_DATA, SERUMS_STRATEGY_TIPS, OFFICIAL_RESOURCES } from '../data/academiesData';
 
 const FILTERS = [
   { id: 'all', label: 'Todas' },
@@ -52,7 +52,7 @@ function SerumsMeter({ value }) {
   );
 }
 
-export function AcademiesRanking() {
+export function AcademiesPage() {
   const [filterType, setFilterType] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedAcademy, setSelectedAcademy] = useState(null);
@@ -399,4 +399,4 @@ export function AcademiesRanking() {
   );
 }
 
-export default AcademiesRanking;
+export default AcademiesPage;

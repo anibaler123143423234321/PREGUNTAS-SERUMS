@@ -126,17 +126,18 @@ export function QuestionCard({
   const isCorrect = isAnswered && selectedOption === question.correctAnswer;
   const showFeedback = isReviewMode || (showInstantFeedback && isAnswered);
 
-  // Al cambiar de pregunta, si la tarjeta quedó arriba de la vista (p. ej. tras pulsar "Siguiente" al fondo), subir hasta ella
+  // Al cambiar de pregunta, reiniciar el scroll interno de la tarjeta y subir la vista si quedó fuera en móvil
   const cardRef = useRef(null);
+  const bodyRef = useRef(null);
   const lastQuestionId = useRef(question.id);
   useEffect(() => {
     if (lastQuestionId.current === question.id) return;
     lastQuestionId.current = question.id;
+    bodyRef.current?.scrollTo({ top: 0 });
     const el = cardRef.current;
     if (!el || el.offsetParent === null) return;
     const stickyOffset =
       (document.querySelector('.main-header')?.offsetHeight || 0) +
-      (document.querySelector('.main-nav-bar')?.offsetHeight || 0) +
       (el.closest('.exam-grid-layout') ? document.querySelector('.exam-top-bar')?.offsetHeight || 0 : 0) +
       16;
     const top = el.getBoundingClientRect().top;
@@ -211,153 +212,155 @@ export function QuestionCard({
         </div>
       </div>
 
-      <p className="question-stem" style={{ fontSize: `calc(${fontSize}rem * 1.07)` }}>
-        {question.question}
-      </p>
+      <div className="question-card-body" ref={bodyRef}>
+        <p className="question-stem" style={{ fontSize: `calc(${fontSize}rem * 1.02)` }}>
+          {question.question}
+        </p>
 
-      <div className="options-list" role="group" aria-label="Alternativas">
-        {Object.entries(question.options).map(([letter, text]) => {
-          const isSelected = selectedOption === letter;
-          const isKey = letter === question.correctAnswer;
-          let optionClass = 'option-item';
+        <div className="options-list" role="group" aria-label="Alternativas">
+          {Object.entries(question.options).map(([letter, text]) => {
+            const isSelected = selectedOption === letter;
+            const isKey = letter === question.correctAnswer;
+            let optionClass = 'option-item';
 
-          if (showFeedback) {
-            if (isKey) optionClass += ' correct';
-            else if (isSelected) optionClass += ' incorrect';
-            else optionClass += ' dimmed';
-          } else if (isSelected) {
-            optionClass += ' selected';
-          }
+            if (showFeedback) {
+              if (isKey) optionClass += ' correct';
+              else if (isSelected) optionClass += ' incorrect';
+              else optionClass += ' dimmed';
+            } else if (isSelected) {
+              optionClass += ' selected';
+            }
 
-          return (
-            <button
-              key={letter}
-              id={`option-${question.id}-${letter}`}
-              type="button"
-              className={optionClass}
-              onClick={() => onSelectOption(letter)}
-              disabled={isReviewMode || (showInstantFeedback && isAnswered)}
-              aria-pressed={isSelected}
-            >
-              <span className="option-letter">{letter}</span>
-              <span className="option-text" style={{ fontSize: `${fontSize * 0.95}rem` }}>
-                {text}
-              </span>
-              {showFeedback && isKey && (
-                <span className="option-status">
-                  <CheckCircle2 size={18} />
-                  <span className="hide-on-mobile">Clave</span>
+            return (
+              <button
+                key={letter}
+                id={`option-${question.id}-${letter}`}
+                type="button"
+                className={optionClass}
+                onClick={() => onSelectOption(letter)}
+                disabled={isReviewMode || (showInstantFeedback && isAnswered)}
+                aria-pressed={isSelected}
+              >
+                <span className="option-letter">{letter}</span>
+                <span className="option-text" style={{ fontSize: `${fontSize * 0.92}rem` }}>
+                  {text}
                 </span>
-              )}
-              {showFeedback && isSelected && !isKey && (
-                <span className="option-status">
-                  <XCircle size={18} />
-                  <span className="hide-on-mobile">Tu respuesta</span>
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+                {showFeedback && isKey && (
+                  <span className="option-status">
+                    <CheckCircle2 size={16} />
+                    <span className="hide-on-mobile">Clave</span>
+                  </span>
+                )}
+                {showFeedback && isSelected && !isKey && (
+                  <span className="option-status">
+                    <XCircle size={16} />
+                    <span className="hide-on-mobile">Tu respuesta</span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-      {showFeedback && (
-        <section className="feedback-panel" aria-live="polite">
-          <div className={`feedback-verdict ${verdictClass}`}>
-            {isAnswered ? (isCorrect ? <CheckCircle2 size={19} /> : <XCircle size={19} />) : <Target size={19} />}
-            <strong>{verdictTitle}</strong>
-            {!isCorrect && (
-              <span>La respuesta correcta es la {question.correctAnswer}{correctText ? `: ${correctText}` : ''}.</span>
+        {showFeedback && (
+          <section className="feedback-panel" aria-live="polite">
+            <div className={`feedback-verdict ${verdictClass}`}>
+              {isAnswered ? (isCorrect ? <CheckCircle2 size={18} /> : <XCircle size={18} />) : <Target size={18} />}
+              <strong>{verdictTitle}</strong>
+              {!isCorrect && (
+                <span>La respuesta correcta es la {question.correctAnswer}{correctText ? `: ${correctText}` : ''}.</span>
+              )}
+            </div>
+
+            {question.whyThisQuestion && (
+              <div className="feedback-block">
+                <div className="feedback-title">
+                  <Target size={14} />
+                  <span>Por qué importa en el SERUMS</span>
+                </div>
+                <p className="feedback-body">{question.whyThisQuestion}</p>
+              </div>
             )}
-          </div>
 
-          {question.whyThisQuestion && (
-            <div className="feedback-block">
-              <div className="feedback-title">
-                <Target size={15} />
-                <span>Por qué importa en el SERUMS</span>
+            {explanationText && (
+              <div className="feedback-block">
+                <div className="feedback-title">
+                  <BookOpen size={14} />
+                  <span>{isOfficialQuestion ? 'Comentario' : 'Justificación clínica y normativa'}</span>
+                </div>
+                <ExplanationContent text={explanationText} />
               </div>
-              <p className="feedback-body">{question.whyThisQuestion}</p>
-            </div>
-          )}
+            )}
 
-          {explanationText && (
-            <div className="feedback-block">
-              <div className="feedback-title">
-                <BookOpen size={15} />
-                <span>{isOfficialQuestion ? 'Comentario' : 'Justificación clínica y normativa'}</span>
-              </div>
-              <ExplanationContent text={explanationText} />
-            </div>
-          )}
-
-          {isOfficialQuestion && (
-            <div className="feedback-block">
-              {aiExplanation ? (
-                <>
-                  <div className="feedback-title">
-                    <Bot size={15} />
-                    <span>Explicación con IA</span>
-                  </div>
-                  <ExplanationContent text={aiExplanation.text} />
-                  {aiExplanation.retrievedSources?.length > 0 && (
-                    <div className="reference-feedback-block">
-                      <ReferencePanel
-                        references={aiExplanation.references}
-                        sourceIds={aiExplanation.referenceSourceIds}
-                        retrievedSources={aiExplanation.retrievedSources}
-                      />
+            {isOfficialQuestion && (
+              <div className="feedback-block">
+                {aiExplanation ? (
+                  <>
+                    <div className="feedback-title">
+                      <Bot size={14} />
+                      <span>Explicación con IA</span>
                     </div>
-                  )}
-                  <p className="feedback-note">
-                    Generada con IA a partir de la clave oficial del MINSA. Puede contener errores: contrástala con la norma técnica vigente.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="feedback-title">
-                    <Bot size={15} />
-                    <span>¿Por qué es la {question.correctAnswer}?</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="action-btn"
-                    onClick={handleExplainWithAi}
-                    disabled={isExplaining}
-                  >
-                    {isExplaining ? <RefreshCw size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                    <span>
-                      {isExplaining
-                        ? (cooldownLeft > 0 ? `Esperando turno de Groq (${cooldownLeft}s)…` : 'Preparando la explicación…')
-                        : 'Explicar la respuesta con IA'}
-                    </span>
-                  </button>
-                </>
-              )}
-              {explainError && <p className="feedback-error">{explainError}</p>}
-            </div>
-          )}
-
-          {question.pearl && question.pearl !== question.explanation && (
-            <div className="feedback-block">
-              <div className="feedback-title" style={{ color: 'var(--warning)' }}>
-                <Sparkles size={15} />
-                <span>Perla para el examen</span>
+                    <ExplanationContent text={aiExplanation.text} />
+                    {aiExplanation.retrievedSources?.length > 0 && (
+                      <div className="reference-feedback-block">
+                        <ReferencePanel
+                          references={aiExplanation.references}
+                          sourceIds={aiExplanation.referenceSourceIds}
+                          retrievedSources={aiExplanation.retrievedSources}
+                        />
+                      </div>
+                    )}
+                    <p className="feedback-note">
+                      Generada con IA a partir de la clave oficial del MINSA. Puede contener errores: contrástala con la norma técnica vigente.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="feedback-title">
+                      <Bot size={14} />
+                      <span>¿Por qué es la {question.correctAnswer}?</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="action-btn"
+                      onClick={handleExplainWithAi}
+                      disabled={isExplaining}
+                    >
+                      {isExplaining ? <RefreshCw size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                      <span>
+                        {isExplaining
+                          ? (cooldownLeft > 0 ? `Esperando turno de Groq (${cooldownLeft}s)…` : 'Preparando la explicación…')
+                          : 'Explicar la respuesta con IA'}
+                      </span>
+                    </button>
+                  </>
+                )}
+                {explainError && <p className="feedback-error">{explainError}</p>}
               </div>
-              <p className="feedback-body">{question.pearl}</p>
-            </div>
-          )}
+            )}
 
-          {(question.references || String(question.id || '').startsWith('ai-gen')) && (
-            <div className="feedback-block reference-feedback-block">
-              <ReferencePanel
-                references={question.references}
-                sourceIds={question.referenceSourceIds}
-                retrievedSources={question.retrievedSources}
-              />
-            </div>
-          )}
-        </section>
-      )}
+            {question.pearl && question.pearl !== question.explanation && (
+              <div className="feedback-block">
+                <div className="feedback-title" style={{ color: 'var(--warning)' }}>
+                  <Sparkles size={14} />
+                  <span>Perla para el examen</span>
+                </div>
+                <p className="feedback-body">{question.pearl}</p>
+              </div>
+            )}
+
+            {(question.references || String(question.id || '').startsWith('ai-gen')) && (
+              <div className="feedback-block reference-feedback-block">
+                <ReferencePanel
+                  references={question.references}
+                  sourceIds={question.referenceSourceIds}
+                  retrievedSources={question.retrievedSources}
+                />
+              </div>
+            )}
+          </section>
+        )}
+      </div>
 
       <footer className="question-navigation">
         <button

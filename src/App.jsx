@@ -1,7 +1,6 @@
 import React, { lazy, Suspense, useState, useEffect, useMemo } from 'react';
-import { Header } from './components/Header';
-import { NavigationBar } from './components/NavigationBar';
-import { AuthGate } from './components/Auth/AuthGate';
+import { AppLayout } from './layouts/AppLayout';
+import { AuthPage } from './pages/AuthPage';
 import { CAREERS } from './data/careers';
 import { CareerContext } from './context/CareerContext';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -14,31 +13,29 @@ import {
 } from './services/userSyncService';
 import { EcgHeartbeatLoader } from './components/Common/AnimatedIcons';
 
-const ExamSimulator = lazy(() => import('./components/ExamSimulator/ExamSimulator').then((module) => ({ default: module.ExamSimulator })));
-const TutorMode = lazy(() => import('./components/TutorMode/TutorMode').then((module) => ({ default: module.TutorMode })));
-const Flashcards = lazy(() => import('./components/Flashcards/Flashcards').then((module) => ({ default: module.Flashcards })));
-const MistakeBank = lazy(() => import('./components/MistakeBank/MistakeBank').then((module) => ({ default: module.MistakeBank })));
-const AnalyticsDashboard = lazy(() => import('./components/Analytics/AnalyticsDashboard').then((module) => ({ default: module.AnalyticsDashboard })));
-const QuestionFinder = lazy(() => import('./components/QuestionFinder/QuestionFinder').then((module) => ({ default: module.QuestionFinder })));
+// Páginas autenticadas con carga diferida
+const HomePage = lazy(() => import('./pages/HomePage'));
+const SimulatorPage = lazy(() => import('./pages/SimulatorPage'));
+const TutorPage = lazy(() => import('./pages/TutorPage'));
+const AiGeneratorPage = lazy(() => import('./pages/AiGeneratorPage'));
+const FlashcardsPage = lazy(() => import('./pages/FlashcardsPage'));
+const MistakeBankPage = lazy(() => import('./pages/MistakeBankPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const QuestionFinderPage = lazy(() => import('./pages/QuestionFinderPage'));
+const AcademiesPage = lazy(() => import('./pages/AcademiesPage'));
+
+// Modales globales con carga diferida
 const ExportModal = lazy(() => import('./components/ExportModal/ExportModal').then((module) => ({ default: module.ExportModal })));
 const DocsModal = lazy(() => import('./components/DocsModal/DocsModal').then((module) => ({ default: module.DocsModal })));
 const AuthModal = lazy(() => import('./components/Auth/AuthModal').then((module) => ({ default: module.AuthModal })));
-const AiExamGenerator = lazy(() => import('./components/AiExamGenerator/AiExamGenerator').then((module) => ({ default: module.AiExamGenerator })));
-const AcademiesRanking = lazy(() => import('./components/AcademiesRanking/AcademiesRanking').then((module) => ({ default: module.AcademiesRanking })));
-const HomeDashboard = lazy(() => import('./components/HomeDashboard/HomeDashboard').then((module) => ({ default: module.HomeDashboard })));
 
 export function App() {
-  // Autenticación de Usuario (Supabase Auth / Google OAuth)
   const { user, loading: authLoading, isAuthenticated, isAdmin } = useAuth();
   const isLoginPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'login';
 
-  // Tema y Accesibilidad
-  // v2: el rediseño arranca en el tema claro; el oscuro sigue a un clic
   const [theme, setTheme] = useLocalStorage('serums_theme_v2', 'light');
-  const [fontSize, setFontSize] = useLocalStorage('serums_font_size', 1.05);
+  const [fontSize] = useLocalStorage('serums_font_size', 1.05);
 
-  // Navegacion y Seleccion de Modulos
-  // Al iniciar sesión se entra al panel de inicio
   const [activeTab, setActiveTab] = useState('home');
   const [isDocsOpen, setIsDocsOpen] = useState(false);
   const [selectedYear, setSelectedYear] = useState('2026-II');
@@ -51,21 +48,17 @@ export function App() {
   const [questionsData, setQuestionsData] = useState(null);
   const [questionsError, setQuestionsError] = useState(false);
 
-  // La app está enfocada en Medicina Humana: banco oficial y prompts de IA de medicina
   const career = CAREERS.medicina;
   const careerId = career.id;
 
-  // Datos Persistentes del Medico
   const [savedQuestions, setSavedQuestions] = useLocalStorage('serums_saved_q', {});
   const [mistakes, setMistakes] = useLocalStorage('serums_mistakes', []);
   const [examHistory, setExamHistory] = useLocalStorage('serums_history', []);
 
-  // Sincronizar atributo data-theme en el elemento raiz HTML
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // El banco se descarga de forma diferida después de resolver la sesión.
   useEffect(() => {
     if (!isAuthenticated || isLoginPreview) return undefined;
 
@@ -84,7 +77,6 @@ export function App() {
     };
   }, [isAuthenticated, isLoginPreview]);
 
-  // Cargar y sincronizar datos del médico desde Supabase Cloud al iniciar sesión
   useEffect(() => {
     if (user?.id) {
       loadUserDataFromCloud(user.id).then(({ savedQuestions: cloudSaved, mistakes: cloudMistakes, examHistory: cloudHistory }) => {
@@ -115,15 +107,6 @@ export function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const handleIncreaseFontSize = () => {
-    setFontSize((prev) => Math.min(prev + 0.08, 1.4));
-  };
-
-  const handleDecreaseFontSize = () => {
-    setFontSize((prev) => Math.max(prev - 0.08, 0.85));
-  };
-
-  // Alternar guardado de pregunta destacada y sincronizar con Supabase Cloud
   const handleToggleSave = (question) => {
     setSavedQuestions((prev) => {
       const next = { ...prev };
@@ -133,7 +116,7 @@ export function App() {
       } else {
         next[question.id] = question;
       }
-      
+
       if (user?.id) {
         syncSavedQuestionToCloud(user.id, question, isSaving);
       }
@@ -141,12 +124,11 @@ export function App() {
     });
   };
 
-  // Record Mistakes from exam completion
   const handleRecordMistakes = (failedQuestions) => {
     setMistakes((prev) => {
       const existingIds = new Set(prev.map((q) => q.id));
       const newItems = failedQuestions.filter((q) => !existingIds.has(q.id));
-      
+
       if (user?.id) {
         newItems.forEach((item) => syncMistakeToCloud(user.id, item, true));
       }
@@ -185,23 +167,19 @@ export function App() {
     setActiveTab('exam');
   };
 
-  // Banco oficial de Medicina Humana (2024-II a 2026-II)
   const careerQuestions = useMemo(
     () => (questionsData || []).filter((q) => (q.career || 'medicina') === careerId),
     [careerId, questionsData]
   );
 
-  // Preguntas oficiales del proceso elegido (tutor y flashcards)
   const yearQuestions = useMemo(() => {
     if (selectedYear === 'all') return careerQuestions;
     return careerQuestions.filter((q) => q.year === selectedYear);
   }, [selectedYear, careerQuestions]);
 
-  // El simulacro puede usar un reto generado con IA en lugar del examen oficial
   const isCustomExam = Boolean(customAiExam && customAiExam.length > 0);
   const examQuestions = isCustomExam ? customAiExam : yearQuestions;
 
-  // Pantalla de carga mientras se verifica la sesión en Supabase
   if (authLoading) {
     return (
       <div className="boot-screen">
@@ -214,9 +192,8 @@ export function App() {
     );
   }
 
-  // Si no está autenticado, exigir inicio de sesión / creación de cuenta
   if (!isAuthenticated || isLoginPreview) {
-    return <AuthGate />;
+    return <AuthPage />;
   }
 
   if (!questionsData) {
@@ -246,61 +223,80 @@ export function App() {
     setSelectedYear(yr);
   };
 
-  // Desde el inicio: abrir el simulacro con ese examen oficial ya elegido
   const handleStartOfficialExam = (yr) => {
     handleSelectYear(yr);
     goToTab('exam');
   };
 
-  // Desde el inicio: abrir el Generador IA con el tema propuesto y empezar a generar
   const handleGenerateWithAi = (topic) => {
     try {
       localStorage.setItem('serums_ai_topic', JSON.stringify(topic || ''));
     } catch {
-      // sin almacenamiento local: el generador abre con su tema anterior
+      // sin almacenamiento local
     }
     setAiAutoStart(Date.now());
     goToTab('ai');
   };
 
+  const modals = (
+    <>
+      {isDocsOpen && (
+        <DocsModal
+          isOpen={isDocsOpen}
+          onClose={handleCloseDocs}
+          showTechnical={isAdmin || import.meta.env.DEV}
+          onGoToTab={(tab) => {
+            setIsDocsOpen(false);
+            goToTab(tab);
+          }}
+        />
+      )}
+
+      {showExportModal && (
+        <ExportModal
+          allQuestions={careerQuestions}
+          onClose={() => setShowExportModal(false)}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+        />
+      )}
+    </>
+  );
+
   return (
     <CareerContext.Provider value={career}>
-    <div className="app-container">
-      <Header
+      <AppLayout
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onOpenExport={() => setShowExportModal(true)}
         onOpenDocs={handleToggleDocs}
-        isDocsActive={isDocsOpen}
+        isDocsOpen={isDocsOpen}
         onOpenAuthModal={() => setShowAuthModal(true)}
         isMobileMenuOpen={isMobileMenuOpen}
         onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+        onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
+        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         career={career}
+        activeTab={activeTab}
+        onSelectTab={goToTab}
         onGoHome={() => {
           setIsDocsOpen(false);
           goToTab('home');
         }}
-      />
-
-      <NavigationBar
-        activeTab={activeTab}
-        onSelectTab={goToTab}
         mistakesCount={mistakes.length}
         savedCount={Object.keys(savedQuestions).length}
-        isMobileMenuOpen={isMobileMenuOpen}
-        onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
-        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         bankCount={careerQuestions.length}
-        career={career}
-        onOpenDocs={() => setIsDocsOpen(true)}
-      />
-
-      <main id="contenido" className={`content-wrapper ${activeTab === 'ai' || activeTab === 'home' ? 'is-fit' : ''}`}>
-        {/* Se carga al abrirse y permanece montado al cambiar de módulo. */}
+        modals={modals}
+      >
         {hasOpenedExam && (
           <div className="view-enter" hidden={activeTab !== 'exam'}>
             <Suspense fallback={<div className="module-loading" role="status">Abriendo simulacro…</div>}>
-              <ExamSimulator
+              <SimulatorPage
                 key={isCustomExam ? 'custom-ai-exam' : selectedYear}
                 isActive={activeTab === 'exam' && !isDocsOpen}
                 isCustomExam={isCustomExam}
@@ -321,124 +317,83 @@ export function App() {
         {activeTab !== 'exam' && (
           <div className="view-enter" key={activeTab}>
             <Suspense fallback={<div className="module-loading" role="status">Cargando módulo…</div>}>
-            {activeTab === 'home' && (
-              <HomeDashboard
-                examHistory={examHistory}
-                mistakes={mistakes}
-                savedCount={Object.keys(savedQuestions).length}
-                bankCount={careerQuestions.length}
-                onGoToTab={goToTab}
-                onStartOfficialExam={handleStartOfficialExam}
-                onGenerateWithAi={handleGenerateWithAi}
-              />
-            )}
+              {activeTab === 'home' && (
+                <HomePage
+                  examHistory={examHistory}
+                  mistakes={mistakes}
+                  savedCount={Object.keys(savedQuestions).length}
+                  bankCount={careerQuestions.length}
+                  onGoToTab={goToTab}
+                  onStartOfficialExam={handleStartOfficialExam}
+                  onGenerateWithAi={handleGenerateWithAi}
+                />
+              )}
 
-            {activeTab === 'tutor' && (
-              <TutorMode
-                allQuestions={yearQuestions}
-                savedQuestions={savedQuestions}
-                onToggleSave={handleToggleSave}
-                onRecordMistakes={handleRecordMistakes}
-                fontSize={fontSize}
-                selectedYear={selectedYear}
-                onSelectYear={handleSelectYear}
-              />
-            )}
+              {activeTab === 'tutor' && (
+                <TutorPage
+                  allQuestions={yearQuestions}
+                  savedQuestions={savedQuestions}
+                  onToggleSave={handleToggleSave}
+                  onRecordMistakes={handleRecordMistakes}
+                  fontSize={fontSize}
+                  selectedYear={selectedYear}
+                  onSelectYear={handleSelectYear}
+                />
+              )}
 
-            {activeTab === 'ai' && (
-              <AiExamGenerator
-                onStartCustomExam={handleStartCustomExam}
-                onSaveQuestionToBank={handleToggleSave}
-                savedQuestions={savedQuestions}
-                onToggleSave={handleToggleSave}
-                fontSize={fontSize}
-                autoStart={aiAutoStart}
-              />
-            )}
+              {activeTab === 'ai' && (
+                <AiGeneratorPage
+                  onStartCustomExam={handleStartCustomExam}
+                  onSaveQuestionToBank={handleToggleSave}
+                  savedQuestions={savedQuestions}
+                  onToggleSave={handleToggleSave}
+                  fontSize={fontSize}
+                  autoStart={aiAutoStart}
+                />
+              )}
 
-            {activeTab === 'flashcards' && (
-              <Flashcards
-                questions={yearQuestions}
-                selectedYear={selectedYear}
-                onSelectYear={handleSelectYear}
-              />
-            )}
+              {activeTab === 'flashcards' && (
+                <FlashcardsPage
+                  questions={yearQuestions}
+                  selectedYear={selectedYear}
+                  onSelectYear={handleSelectYear}
+                />
+              )}
 
-            {activeTab === 'mistakes' && (
-              <MistakeBank
-                mistakes={mistakes}
-                onClearMistakes={handleClearMistakes}
-                onRemoveMistake={handleRemoveMistake}
-                savedQuestions={savedQuestions}
-                onToggleSave={handleToggleSave}
-                fontSize={fontSize}
-              />
-            )}
+              {activeTab === 'mistakes' && (
+                <MistakeBankPage
+                  mistakes={mistakes}
+                  onClearMistakes={handleClearMistakes}
+                  onRemoveMistake={handleRemoveMistake}
+                  savedQuestions={savedQuestions}
+                  onToggleSave={handleToggleSave}
+                  fontSize={fontSize}
+                />
+              )}
 
-            {activeTab === 'analytics' && (
-              <AnalyticsDashboard
-                examHistory={examHistory}
-                mistakesCount={mistakes.length}
-                savedCount={Object.keys(savedQuestions).length}
-              />
-            )}
+              {activeTab === 'analytics' && (
+                <AnalyticsPage
+                  examHistory={examHistory}
+                  mistakesCount={mistakes.length}
+                  savedCount={Object.keys(savedQuestions).length}
+                />
+              )}
 
-            {activeTab === 'search' && (
-              <QuestionFinder
-                allQuestions={careerQuestions}
-                careerId={careerId}
-                savedQuestions={savedQuestions}
-                onToggleSave={handleToggleSave}
-                fontSize={fontSize}
-              />
-            )}
+              {activeTab === 'search' && (
+                <QuestionFinderPage
+                  allQuestions={careerQuestions}
+                  careerId={careerId}
+                  savedQuestions={savedQuestions}
+                  onToggleSave={handleToggleSave}
+                  fontSize={fontSize}
+                />
+              )}
 
-            {activeTab === 'academies' && (
-              <AcademiesRanking />
-            )}
+              {activeTab === 'academies' && <AcademiesPage />}
             </Suspense>
           </div>
         )}
-      </main>
-
-      <footer className="app-footer">
-        <span>© {new Date().getFullYear()} CODESOFT SERUMS</span>
-        <span>Elaborado por <strong>Dagner Aníbal Chumán Lluen</strong>, Ingeniero de Sistemas Full Stack</span>
-      </footer>
-
-      {isDocsOpen && (
-        <Suspense fallback={null}>
-          <DocsModal
-            isOpen={isDocsOpen}
-            onClose={handleCloseDocs}
-            showTechnical={isAdmin || import.meta.env.DEV}
-            onGoToTab={(tab) => {
-              setIsDocsOpen(false);
-              goToTab(tab);
-            }}
-          />
-        </Suspense>
-      )}
-
-      {showExportModal && (
-        <Suspense fallback={null}>
-          <ExportModal
-            allQuestions={careerQuestions}
-            onClose={() => setShowExportModal(false)}
-          />
-        </Suspense>
-      )}
-
-      {showAuthModal && (
-        <Suspense fallback={null}>
-          <AuthModal
-            isOpen={showAuthModal}
-            onClose={() => setShowAuthModal(false)}
-          />
-        </Suspense>
-      )}
-
-    </div>
+      </AppLayout>
     </CareerContext.Provider>
   );
 }

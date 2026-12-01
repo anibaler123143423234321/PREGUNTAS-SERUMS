@@ -1,0 +1,370 @@
+/* ==========================================================================
+   BASE DEL WORKSPACE AUTENTICADO Y UTILIDADES COMPARTIDAS
+   Se aísla del shell público para conservar intacto assets/system.css.
+   ========================================================================== */
+
+#root {
+  display: contents;
+}
+
+body.is-app-shell {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  font-family: var(--font-text);
+  line-height: 1.55;
+  --gut: var(--app-gut);
+  --wrap: var(--app-wrap);
+}
+
+:where(.app-container, .modal-overlay, .modal-backdrop, .boot-screen) :where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+:where(.app-container, .modal-content) :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--text-main);
+  line-height: 1.2;
+  margin: 0;
+  text-wrap: balance;
+}
+
+:where(.app-container, .modal-content) :where(p, ul, ol, dl, dd) {
+  margin: 0;
+}
+
+:where(.app-container, .modal-overlay, .modal-backdrop) :where(button) {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+:where(.app-container, .modal-overlay, .modal-backdrop) :where(button:disabled) {
+  cursor: not-allowed;
+}
+
+:where(.app-container, .modal-content) :where(input, select, textarea) {
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--text-main);
+}
+
+:where(.app-container, .modal-content) :where(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+:where(.app-container, .modal-content) :where(select option) {
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+
+:where(.app-container, .modal-content) :where(a) {
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
+
+.app-container :focus-visible,
+.modal-content :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.app-container kbd,
+.modal-content kbd {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-medium);
+  border-bottom-width: 2px;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-xs);
+  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Animaciones y utilidades */
+.animate-spin,
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+.animate-pulse {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes enterUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@keyframes dropIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 640px) {
+  .hide-on-mobile {
+    display: none !important;
+  }
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   BOTONES, CHIPS Y ETIQUETAS DEL WORKSPACE
+   ========================================================================== */
+
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: var(--transition);
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--on-accent);
+  border-color: var(--primary);
+}
+
+.btn-secondary {
+  background: var(--bg-card);
+  color: var(--text-main);
+  border-color: var(--border-medium);
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+  border-color: var(--danger);
+}
+
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-danger:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+    transform: translateY(-1px);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--bg-card-hover);
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
+  .btn-danger:hover:not(:disabled) {
+    filter: brightness(0.92);
+    transform: translateY(-1px);
+  }
+}
+
+.btn-primary:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.btn-danger:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: var(--transition);
+}
+
+.action-btn-sm {
+  min-height: 34px;
+  padding: 0 0.7rem;
+  font-size: 0.8125rem;
+}
+
+.action-btn:disabled {
+  opacity: 0.52;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .action-btn:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--bg-card-hover);
+    transform: translateY(-1px);
+  }
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  text-decoration-color: currentColor;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: var(--transition);
+}
+
+.chip.is-active {
+  background: var(--text-main);
+  border-color: var(--text-main);
+  color: var(--bg-card);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover:not(.is-active):not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text-main);
+    background: var(--bg-card-hover);
+  }
+}
+
+.chip-tag {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  padding: 0.08rem 0.35rem;
+  border-radius: var(--radius-xs);
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.chip.is-active .chip-tag {
+  background: rgba(255, 255, 255, 0.18);
+  color: inherit;
+}
+
+.chip-count {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+
+.category-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 0.55rem;
+  border-radius: var(--radius-xs);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.tool-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  transition: var(--transition);
+}
+
+.tool-icon-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+  background: var(--bg-card-hover);
+}
+
+.tool-icon-btn.flagged {
+  color: var(--flagged);
+  background: var(--flagged-bg);
+  border-color: var(--flagged-border);
+}
+
+.tool-icon-btn.saved {
+  color: var(--primary);
+  background: var(--primary-light);
+  border-color: var(--border-active);
+}
+
+.progress-track {
+  height: 5px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: var(--radius-full);
+  transition: width 220ms var(--ease);
+}

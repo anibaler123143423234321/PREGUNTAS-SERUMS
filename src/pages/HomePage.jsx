@@ -15,10 +15,10 @@ import {
   Target,
   Shuffle
 } from 'lucide-react';
-import { useAuth } from '../../hooks/useAuth';
-import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
-import { SERUMS_PEARLS_BY_CATEGORY } from '../../data/serumsPearls';
-import { pickTopicProposals } from '../../data/normasClave';
+import { useAuth } from '../hooks/useAuth';
+import { CATEGORIES, EXAM_YEARS } from '../data/categories';
+import { SERUMS_PEARLS_BY_CATEGORY } from '../data/serumsPearls';
+import { pickTopicProposals } from '../data/normasClave';
 
 const PASS_SCORE = 11;
 const OFFICIAL_EXAMS = EXAM_YEARS.filter((y) => !y.isCloud && y.id !== 'all');
@@ -66,7 +66,7 @@ function getPearlOfTheDay(date) {
   return { title: 'Dato clave', body: text };
 }
 
-export function HomeDashboard({
+export function HomePage({
   examHistory = [],
   mistakes = [],
   savedCount = 0,
@@ -423,3 +423,5 @@ export function HomeDashboard({
     </div>
   );
 }
+
+export default HomePage;

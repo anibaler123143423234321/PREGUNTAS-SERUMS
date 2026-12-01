@@ -1,11 +1,13 @@
 {
   "palettes": [
     "linen-harbour",
-    "teal-on-paper"
+    "teal-on-paper",
+    "white-link-blue"
   ],
   "types": [
     "funnel",
-    "epilogue"
+    "epilogue",
+    "plex"
   ],
   "dealt": [
     "funnel",
@@ -16,6 +18,16 @@
     "manrope",
     "outfit",
     "geist",
-    "manrope"
+    "manrope",
+    "plex",
+    "urbanist",
+    "funnel"
+  ],
+  "moments": [
+    {
+      "id": "word-highlight",
+      "at": "2026-12-01T17:51:40.687Z",
+      "seed": "658da13c"
+    }
   ]
 }

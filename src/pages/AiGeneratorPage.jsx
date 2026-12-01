@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Sparkles, Cpu, RefreshCw, Key, Layers, CheckCircle2, Bookmark, Zap, Lightbulb, Clock, Target, ShieldCheck, Flame, Play, Database, Cloud, Check, AlertCircle, FileText, Image, Trash2, X, Download, Ellipsis } from 'lucide-react';
+import { Sparkles, RefreshCw, Key, Layers, Zap, Lightbulb, Clock, Target, ShieldCheck, Flame, Cloud, Check, AlertCircle, FileText, Image, Trash2, X, Download, Ellipsis } from 'lucide-react';
 import { toPng } from 'html-to-image';
-import { CATEGORIES } from '../../data/categories';
-import { generateSingleQuestion, generateExamBatch, getAiProviderLabel, AI_KEY_STORAGE, DEFAULT_API_KEY, getAiActivity, subscribeAiActivity } from '../../services/aiService';
+import { CATEGORIES } from '../data/categories';
+import { generateSingleQuestion, generateExamBatch, getAiProviderLabel, AI_KEY_STORAGE, DEFAULT_API_KEY, getAiActivity, subscribeAiActivity } from '../services/aiService';
 import {
   buildPrefetchKey,
   discardPrefetch,
@@ -11,38 +11,43 @@ import {
   requestPrefetch,
   subscribePrefetch,
   takePrefetched
-} from '../../services/aiPrefetch';
-import { SERUMS_PEARLS_BY_CATEGORY } from '../../data/serumsPearls';
-import { ALL_TOPIC_SUGGESTIONS } from '../../data/normasClave';
+} from '../services/aiPrefetch';
+import { SERUMS_PEARLS_BY_CATEGORY } from '../data/serumsPearls';
+import { ALL_TOPIC_SUGGESTIONS } from '../data/normasClave';
 import {
   saveAiQuestionToCloud,
   getActiveSupabaseCredentials,
   saveSupabaseCredentials,
   testSupabaseConnection,
   isSupabaseConfigured
-} from '../../services/supabaseClient';
-import { QuestionCard } from '../ExamSimulator/QuestionCard';
-import { DocsModal } from '../DocsModal/DocsModal';
-import { useLocalStorage } from '../../hooks/useLocalStorage';
-import { EcgHeartbeatLoader, NeuralAiLoader, PulseRadarLoader, CloudSyncAnimated } from '../Common/AnimatedIcons';
-import { sanitizeInput } from '../../utils/securitySanitizer';
-import { useCareer } from '../../context/CareerContext';
+} from '../services/supabaseClient';
+import { QuestionCard } from '../components/ExamSimulator/QuestionCard';
+import { DocsModal } from '../components/DocsModal/DocsModal';
+import { useLocalStorage } from '../hooks/useLocalStorage';
+import { PulseRadarLoader } from '../components/Common/AnimatedIcons';
+import { useCareer } from '../context/CareerContext';
 
-// Áreas generales que aplican a todas las carreras (las demás son clínicas de Medicina)
 const SHARED_CATEGORY_IDS = ['all', 'salud_publica', 'gestion_aps', 'etica_legal'];
 
-// Última orden de "Generar caso con IA" ya atendida (sobrevive al desmontar la pestaña)
 let lastHandledAutoStart = 0;
 
 const DIFFICULTY_OPTIONS = [
   { id: 'standard', label: 'Estándar MINSA', short: 'Estándar', icon: Target },
-  { id: 'high', label: 'Alta rentabilidad', short: 'Alta rentabilidad', icon: Flame },
+  { id: 'high', label: 'Alta rentabilidad', short: 'Alta rent.', icon: Flame },
   { id: 'normative', label: 'Normativa NTS', short: 'Normas NTS', icon: ShieldCheck }
 ];
 
-export function AiExamGenerator({
+const QUICK_TOPICS_MEDICINA = [
+  { label: 'HTA · GT 006', topic: 'Hipertensión arterial en primer nivel según GT 006 INS y HEARTS' },
+  { label: 'DM2 · HEARTS', topic: 'Diabetes mellitus tipo 2 y manejo escalonado HEARTS' },
+  { label: 'Vacunas · NTS 246', topic: 'Esquema nacional de vacunación NTS 246 y VRS en gestantes' },
+  { label: 'Anemia · NTS 213', topic: 'Anemia en niños y gestantes NTS 213 con ajuste por altitud' },
+  { label: 'Dengue · NTS 211', topic: 'Dengue con signos de alarma y manejo clínico NTS 211' },
+  { label: 'TB · NTS 221', topic: 'Tuberculosis sensible esquema 2(HREZ)/4(HR) NTS 221' }
+];
+
+export function AiGeneratorPage({
   onStartCustomExam,
-  onSaveQuestionToBank,
   savedQuestions,
   onToggleSave,
   fontSize,
@@ -51,7 +56,6 @@ export function AiExamGenerator({
   const career = useCareer();
   const isMedicine = career.id === 'medicina';
 
-  // Clave propia pegada en "Claves"; si está vacía se usa la del archivo .env
   const [apiKey, setApiKey] = useLocalStorage(AI_KEY_STORAGE, '');
   const activeKey = String(apiKey || '').trim() || DEFAULT_API_KEY;
   const [showKeyConfig, setShowKeyConfig] = useState(false);
@@ -59,16 +63,14 @@ export function AiExamGenerator({
   const [isExportingPng, setIsExportingPng] = useState(false);
   const questionCardRef = useRef(null);
 
-  // Supabase Cloud Configuration State
   const initialCreds = getActiveSupabaseCredentials();
   const [supabaseUrl, setSupabaseUrl] = useState(initialCreds.url);
   const [supabaseKey, setSupabaseKey] = useState(initialCreds.anonKey);
   const [isTestingSupabase, setIsTestingSupabase] = useState(false);
   const [supabaseTestResult, setSupabaseTestResult] = useState(null);
   const [isCloudEnabled, setIsCloudEnabled] = useState(isSupabaseConfigured());
-  const [cloudSyncStatus, setCloudSyncStatus] = useState(null); // 'saving' | 'saved' | 'error'
+  const [cloudSyncStatus, setCloudSyncStatus] = useState(null);
 
-  // Persistent Single Question Mode State (conservado al cambiar de tab o recargar)
   const [singleCategory, setSingleCategory] = useLocalStorage('serums_ai_category', 'all');
   const [singleDifficulty, setSingleDifficulty] = useLocalStorage('serums_ai_difficulty', 'standard');
   const [customTopic, setCustomTopic] = useLocalStorage('serums_ai_topic', '');
@@ -78,30 +80,20 @@ export function AiExamGenerator({
   const [userAnswersMap, setUserAnswersMap] = useLocalStorage('serums_ai_user_answers', {});
   const [singleError, setSingleError] = useState('');
 
-  // Áreas y temas rápidos según la carrera
   const visibleCategories = useMemo(
     () => Object.values(CATEGORIES).filter((c) => isMedicine || SHARED_CATEGORY_IDS.includes(c.id)),
     [isMedicine]
   );
   const activeCategory = visibleCategories.some((c) => c.id === singleCategory) ? singleCategory : 'all';
-  // Medicina: primero las normas con más peso en los exámenes 2026 y luego todo el temario (data/normasClave.js)
   const topicPills = isMedicine ? ALL_TOPIC_SUGGESTIONS : career.topics;
+  const quickTopicShortcuts = isMedicine ? QUICK_TOPICS_MEDICINA : (career.topics || []).slice(0, 6);
 
-  // Reiniciar historial de preguntas IA
-  const handleClearAiSession = () => {
-    setQuestionsHistory([]);
-    setCurrentIndex(0);
-    setUserAnswersMap({});
-  };
-
-  // Guardar credenciales de Supabase
   const handleSaveSupabaseConfig = () => {
     saveSupabaseCredentials(supabaseUrl, supabaseKey);
     setIsCloudEnabled(isSupabaseConfigured());
     setShowKeyConfig(false);
   };
 
-  // Probar conexión con Supabase
   const handleTestSupabase = async () => {
     setIsTestingSupabase(true);
     setSupabaseTestResult(null);
@@ -117,16 +109,12 @@ export function AiExamGenerator({
     }
   };
 
-  // Mini-Exam State (Max 2 questions to strictly protect NVIDIA credits)
   const [isGeneratingMini, setIsGeneratingMini] = useState(false);
-  const [miniExamQuestions, setMiniExamQuestions] = useState([]);
 
-  // Dynamic Categorized Pearls for Waiting Screen
   const activePearlsList = useMemo(() => {
     return SERUMS_PEARLS_BY_CATEGORY[activeCategory] || SERUMS_PEARLS_BY_CATEGORY.all;
   }, [activeCategory]);
 
-  // Timer & Tip Rotation for Waiting Experience (Randomized start)
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [tipIndex, setTipIndex] = useState(0);
 
@@ -136,7 +124,6 @@ export function AiExamGenerator({
 
     if (isLoadingSingle || isGeneratingMini) {
       setElapsedSeconds(0);
-      // Pick a random starting tip so it's always different
       setTipIndex(Math.floor(Math.random() * activePearlsList.length));
 
       intervalTimer = setInterval(() => {
@@ -156,8 +143,6 @@ export function AiExamGenerator({
     };
   }, [isLoadingSingle, isGeneratingMini, activePearlsList]);
 
-  // ---------- Ritmo de Groq y pre-generación de la siguiente pregunta ----------
-  // Opciones actuales: la pregunta pre-generada solo se usa si coincide con ellas
   const generationParams = useMemo(() => ({
     category: activeCategory,
     difficulty: singleDifficulty,
@@ -173,7 +158,6 @@ export function AiExamGenerator({
   const [aiActivity, setAiActivity] = useState(getAiActivity);
   useEffect(() => subscribeAiActivity(setAiActivity), []);
 
-  // Reloj de la cuenta regresiva mientras Groq pide esperar
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
@@ -190,7 +174,6 @@ export function AiExamGenerator({
   const isPrefetchReady = prefetchMatches && prefetch.status === 'ready';
   const isPrefetchPending = prefetchMatches && prefetch.status === 'pending';
 
-  // Muestra una pregunta nueva y la guarda en la nube si está configurada
   const showNewQuestion = async (q) => {
     setQuestionsHistory((prev) => {
       const nextList = [...prev, q];
@@ -198,7 +181,6 @@ export function AiExamGenerator({
       return nextList;
     });
 
-    // Tras un fallo de la pre-generación, la nueva pregunta abre paso a otro intento
     if (getPrefetchState().status === 'error') discardPrefetch();
 
     if (isSupabaseConfigured()) {
@@ -208,7 +190,6 @@ export function AiExamGenerator({
     }
   };
 
-  // Siguiente pregunta: la pre-generada si ya está lista; si va en camino, se espera; si no, se pide
   const handleGenerateNextQuestion = async () => {
     setSingleError('');
     setCloudSyncStatus(null);
@@ -242,7 +223,6 @@ export function AiExamGenerator({
     }
   };
 
-  // "Generar caso con IA" desde el inicio: generar una vez al abrir (cada clic trae una marca nueva)
   useEffect(() => {
     if (!autoStart || autoStart === lastHandledAutoStart) return;
     lastHandledAutoStart = autoStart;
@@ -250,14 +230,11 @@ export function AiExamGenerator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart]);
 
-  // Mientras se lee la última pregunta, preparar UNA más con las mismas opciones.
-  // No se reintenta sola tras un error: espera a la próxima pregunta o a un cambio de opciones.
   const isAtLastQuestion = questionsHistory.length > 0 && currentIndex === questionsHistory.length - 1;
   useEffect(() => {
     if (!isAtLastQuestion || isLoadingSingle || isGeneratingMini) return undefined;
     const current = getPrefetchState();
     if (current.key === prefetchKey && current.status !== 'idle') return undefined;
-    // Pequeña espera para no pedir con cada letra que se escribe en "Tema"
     const timer = setTimeout(() => requestPrefetch(generationParams), 900);
     return () => clearTimeout(timer);
   }, [isAtLastQuestion, isLoadingSingle, isGeneratingMini, prefetchKey, prefetch.status, generationParams]);
@@ -266,7 +243,6 @@ export function AiExamGenerator({
     if (currentIndex < questionsHistory.length - 1) {
       setCurrentIndex((prev) => prev + 1);
     } else {
-      // Generate the next AI question seamlessly
       handleGenerateNextQuestion();
     }
   };
@@ -277,7 +253,6 @@ export function AiExamGenerator({
     }
   };
 
-  // Descargar la pregunta actual en archivo de texto .txt estructurado
   const handleDownloadTxt = (question) => {
     if (!question) return;
     const opt = question.options || {};
@@ -332,14 +307,13 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     URL.revokeObjectURL(url);
   };
 
-  // Descargar captura en imagen PNG de alta resolución
   const handleDownloadPng = async () => {
     if (!questionCardRef.current) return;
     try {
       setIsExportingPng(true);
       const dataUrl = await toPng(questionCardRef.current, {
         cacheBust: true,
-        backgroundColor: getComputedStyle(document.body).backgroundColor || '#f3f1ec',
+        backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff',
         pixelRatio: 2
       });
       const link = document.createElement('a');
@@ -354,7 +328,6 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     }
   };
 
-  // Limpiar / Cerrar la pregunta de la pantalla
   const handleClearQuestion = () => {
     if (window.confirm('¿Deseas limpiar y cerrar la pregunta actual de la pantalla?')) {
       setQuestionsHistory([]);
@@ -363,9 +336,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     }
   };
 
-  // Handle safe Mini Reto generation (Strictly 2 questions to protect free credits)
   const handleGenerateMiniChallenge = async () => {
-    // El mini reto tiene prioridad: la pre-generación que aún espera turno se cancela sin gastar petición
     discardPrefetch();
     setIsGeneratingMini(true);
     setSingleError('');
@@ -378,11 +349,8 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
         apiKey: activeKey,
         careerId: career.id
       });
-      if (questions.length > 0) {
-        setMiniExamQuestions(questions);
-        if (onStartCustomExam) {
-          onStartCustomExam(questions);
-        }
+      if (questions.length > 0 && onStartCustomExam) {
+        onStartCustomExam(questions);
       }
     } catch (err) {
       setSingleError(err.message || 'Error al generar el mini-reto con IA.');
@@ -391,18 +359,11 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     }
   };
 
-  // Área de la pregunta: en escritorio y tablet tiene su propio scroll para que todo quepa en una pantalla
-  const questionScrollRef = useRef(null);
   const moreMenuRef = useRef(null);
   const isBusy = isLoadingSingle || isGeneratingMini;
   const currentQuestion = questionsHistory[currentIndex] || null;
   const isGroqProvider = !activeKey || activeKey.startsWith('gsk_');
 
-  useEffect(() => {
-    questionScrollRef.current?.scrollTo({ top: 0 });
-  }, [currentIndex, questionsHistory.length]);
-
-  // La ventana de claves se cierra con Esc
   useEffect(() => {
     if (!showKeyConfig) return undefined;
     const onKey = (e) => {
@@ -412,7 +373,6 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     return () => document.removeEventListener('keydown', onKey);
   }, [showKeyConfig]);
 
-  // El menú "Más" se cierra al tocar fuera o con Esc
   useEffect(() => {
     const closeIfOutside = (e) => {
       const menu = moreMenuRef.current;
@@ -436,16 +396,14 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     action();
   };
 
-  // Tras responder, acercar la justificación dentro del área con scroll propio
   const revealFeedback = () => {
     requestAnimationFrame(() => {
-      const box = questionScrollRef.current;
-      if (!box || getComputedStyle(box).overflowY !== 'auto') return;
-      const panel = box.querySelector('.feedback-panel');
-      if (!panel) return;
-      const offset = panel.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      const body = questionCardRef.current?.querySelector('.question-card-body');
+      const panel = body?.querySelector('.feedback-panel');
+      if (!body || !panel) return;
+      const offset = panel.getBoundingClientRect().top - body.getBoundingClientRect().top;
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      box.scrollTo({ top: box.scrollTop + offset - 16, behavior: reduce ? 'auto' : 'smooth' });
+      body.scrollTo({ top: body.scrollTop + offset - 14, behavior: reduce ? 'auto' : 'smooth' });
     });
   };
 
@@ -459,7 +417,6 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     downloadAnchor.remove();
   };
 
-  // El botón "Siguiente" cuenta cómo va la pregunta que se prepara en segundo plano
   let nextButtonLabel = 'Siguiente';
   if (currentIndex >= questionsHistory.length - 1) {
     if (isPrefetchReady) nextButtonLabel = 'Siguiente pregunta';
@@ -475,9 +432,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
   }[cloudSyncStatus];
 
   return (
-    <div className="ai-workspace" id="ai-exam-generator-view">
-
-      {/* Claves de IA y Supabase: ventana aparte para no empujar el contenido */}
+    <div className="ws-split ai-workspace" id="ai-exam-generator-view">
       {showKeyConfig && (
         <div className="modal-backdrop" onClick={() => setShowKeyConfig(false)}>
           <div
@@ -582,204 +537,227 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
         </div>
       )}
 
-      {/* ================= CABECERA: las mismas medidas que en Flashcards ================= */}
-      <header className="page-head ai-page-head">
-        <div>
-          <span className="eyebrow">Preguntas nuevas</span>
-          <h1 className="page-title">Generador IA</h1>
-        </div>
-        <div className="ai-head-tools">
-          <span className={`ai-provider ${isGroqProvider ? 'is-groq' : ''}`} title="Motor de IA en uso">
-            <Zap size={11} />
-            <span>{getAiProviderLabel(activeKey)}</span>
-          </span>
-          {isCloudEnabled && cloudStatusLabel && (
-            <span className={`ai-cloud-dot is-${cloudSyncStatus}`} role="status" title={cloudStatusLabel} aria-label={cloudStatusLabel}>
-              {cloudSyncStatus === 'saving' && <RefreshCw size={14} className="animate-spin" />}
-              {cloudSyncStatus === 'saved' && <Cloud size={14} />}
-              {cloudSyncStatus === 'error' && <AlertCircle size={14} />}
-            </span>
-          )}
-          <details className="ai-more" ref={moreMenuRef}>
-            <summary className="ai-more-btn" aria-label="Más opciones" title="Más opciones">
-              <Ellipsis size={18} />
-            </summary>
-            <div className="ai-more-menu">
-              {currentQuestion && (
-                <>
-                  <button type="button" className="ai-more-item" onClick={runMenuAction(() => handleDownloadTxt(currentQuestion))}>
-                    <FileText size={15} />
-                    <span>Descargar en texto (.txt)</span>
-                  </button>
-                  <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadPng)} disabled={isExportingPng}>
-                    {isExportingPng ? <RefreshCw size={15} className="animate-spin" /> : <Image size={15} />}
-                    <span>Descargar como imagen (.png)</span>
-                  </button>
-                  <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadJson)}>
-                    <Download size={15} />
-                    <span>Descargar la sesión (.json)</span>
-                  </button>
-                  <button type="button" className="ai-more-item is-danger" onClick={runMenuAction(handleClearQuestion)} disabled={isBusy}>
-                    <Trash2 size={15} />
-                    <span>Limpiar ({questionsHistory.length} {questionsHistory.length === 1 ? 'pregunta' : 'preguntas'})</span>
-                  </button>
-                  <span className="ai-more-sep" aria-hidden="true" />
-                </>
-              )}
-              <button type="button" className="ai-more-item" onClick={runMenuAction(() => setShowKeyConfig(true))}>
-                <Key size={15} />
-                <span>Claves de IA y base de datos</span>
-              </button>
-            </div>
-          </details>
-        </div>
-      </header>
-
-      {/* ================= FILTROS: botones (chips) como en Flashcards ================= */}
+      {/* RAIL IZQUIERDO DE CONFIGURACIÓN */}
       <form
-        className="tutor-filter-bar ai-filter-bar"
-        aria-label="Opciones del generador"
+        className="ws-rail ai-rail"
+        aria-label="Opciones del generador IA"
         onSubmit={(event) => {
           event.preventDefault();
           if (!isBusy) handleGenerateNextQuestion();
         }}
       >
-        <div className="filter-row filter-row-field ai-topic-row">
-          <label className="filter-row-label" htmlFor="ai-topic-input">Tema</label>
-          <div className="ai-topic-field">
-            <input
-              id="ai-topic-input"
-              type="text"
-              className="filter-input ai-topic-input"
-              list="ai-topic-suggestions"
-              placeholder="Opcional. Ej. anemia en gestantes"
-              value={customTopic}
-              onChange={(e) => setCustomTopic(e.target.value.slice(0, 80))}
-              disabled={isBusy}
-            />
-            <datalist id="ai-topic-suggestions">
-              {topicPills.map((p, pIdx) => (
-                <option key={pIdx} value={p.topic}>{p.label}</option>
-              ))}
-            </datalist>
-            {customTopic && (
-              <button type="button" className="ai-topic-clear" onClick={() => setCustomTopic('')} aria-label="Borrar el tema" title="Borrar el tema">
-                <X size={14} />
-              </button>
-            )}
+        <div className="ws-rail-head">
+          <div className="ws-rail-title-row">
+            <span className="ws-kicker">Casos clínicos RAG</span>
+            <div className="ai-head-tools">
+              <span className={`ai-provider ${isGroqProvider ? 'is-groq' : ''}`} title="Motor de IA en uso">
+                <Zap size={11} />
+                <span>{getAiProviderLabel(activeKey)}</span>
+              </span>
+              {isCloudEnabled && cloudStatusLabel && (
+                <span className={`ai-cloud-dot is-${cloudSyncStatus}`} role="status" title={cloudStatusLabel} aria-label={cloudStatusLabel}>
+                  {cloudSyncStatus === 'saving' && <RefreshCw size={13} className="animate-spin" />}
+                  {cloudSyncStatus === 'saved' && <Cloud size={13} />}
+                  {cloudSyncStatus === 'error' && <AlertCircle size={13} />}
+                </span>
+              )}
+              <details className="ai-more" ref={moreMenuRef}>
+                <summary className="ai-more-btn" aria-label="Más opciones" title="Más opciones">
+                  <Ellipsis size={16} />
+                </summary>
+                <div className="ai-more-menu">
+                  {currentQuestion && (
+                    <>
+                      <button type="button" className="ai-more-item" onClick={runMenuAction(() => handleDownloadTxt(currentQuestion))}>
+                        <FileText size={15} />
+                        <span>Descargar en texto (.txt)</span>
+                      </button>
+                      <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadPng)} disabled={isExportingPng}>
+                        {isExportingPng ? <RefreshCw size={15} className="animate-spin" /> : <Image size={15} />}
+                        <span>Descargar como imagen (.png)</span>
+                      </button>
+                      <button type="button" className="ai-more-item" onClick={runMenuAction(handleDownloadJson)}>
+                        <Download size={15} />
+                        <span>Descargar la sesión (.json)</span>
+                      </button>
+                      <button type="button" className="ai-more-item is-danger" onClick={runMenuAction(handleClearQuestion)} disabled={isBusy}>
+                        <Trash2 size={15} />
+                        <span>Limpiar ({questionsHistory.length} {questionsHistory.length === 1 ? 'pregunta' : 'preguntas'})</span>
+                      </button>
+                      <span className="ai-more-sep" aria-hidden="true" />
+                    </>
+                  )}
+                  <button type="button" className="ai-more-item" onClick={runMenuAction(() => setShowKeyConfig(true))}>
+                    <Key size={15} />
+                    <span>Claves de IA y base de datos</span>
+                  </button>
+                </div>
+              </details>
+            </div>
           </div>
-          <div className="ai-topic-actions">
-            <button
-              id="btn-generate-ai-single"
-              type="submit"
-              className="btn-primary filter-submit ai-generate-btn"
-              disabled={isBusy}
-            >
+          <h1 className="ws-rail-title">Generador IA</h1>
+        </div>
+
+        <div className="ws-rail-scroll">
+          <section className="ws-rail-section">
+            <label className="ws-rail-label" htmlFor="ai-topic-input">Tema específico (opcional)</label>
+            <div className="ai-topic-field">
+              <input
+                id="ai-topic-input"
+                type="text"
+                className="ws-text-input ai-topic-input"
+                list="ai-topic-suggestions"
+                placeholder="Ej. anemia en gestantes, HTA…"
+                value={customTopic}
+                onChange={(e) => setCustomTopic(e.target.value.slice(0, 80))}
+                disabled={isBusy}
+              />
+              <datalist id="ai-topic-suggestions">
+                {topicPills.map((p, pIdx) => (
+                  <option key={pIdx} value={p.topic}>{p.label}</option>
+                ))}
+              </datalist>
+              {customTopic && (
+                <button type="button" className="ai-topic-clear" onClick={() => setCustomTopic('')} aria-label="Borrar el tema" title="Borrar el tema">
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <div className="ai-quick-tags" aria-label="Normas frecuentes">
+              {quickTopicShortcuts.map((item) => {
+                const isPicked = customTopic === item.topic;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    className={`ai-quick-tag ${isPicked ? 'is-active' : ''}`}
+                    onClick={() => setCustomTopic(isPicked ? '' : item.topic)}
+                    disabled={isBusy}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="ws-rail-section">
+            <span className="ws-rail-label">Área del temario</span>
+            <div className="ws-seg-grid" role="radiogroup" aria-label="Área del temario">
+              {visibleCategories.map((c) => {
+                const isSelected = activeCategory === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={`ws-seg-btn ${isSelected ? 'is-active' : ''}`}
+                    onClick={() => setSingleCategory(c.id)}
+                    disabled={isBusy}
+                  >
+                    <span>{c.shortName || c.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="ws-rail-section">
+            <span className="ws-rail-label">Enfoque clínico</span>
+            <div className="ws-seg-row" role="radiogroup" aria-label="Nivel de las preguntas">
+              {DIFFICULTY_OPTIONS.map((d) => {
+                const isSelected = singleDifficulty === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={`ws-seg-btn ${isSelected ? 'is-active' : ''}`}
+                    onClick={() => setSingleDifficulty(d.id)}
+                    disabled={isBusy}
+                    title={d.label}
+                  >
+                    <span>{d.short}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        <div className="ws-rail-footer">
+          <button
+            id="btn-generate-ai-single"
+            type="submit"
+            className="btn-primary ws-rail-cta"
+            disabled={isBusy}
+          >
             {isLoadingSingle ? (
               <>
-                <PulseRadarLoader size={16} color="currentColor" />
+                <PulseRadarLoader size={15} color="currentColor" />
                 <span>{cooldownLeft > 0 ? `En ${cooldownLeft}s…` : `Redactando… ${elapsedSeconds}s`}</span>
               </>
             ) : (
               <>
-                <Sparkles size={16} />
+                <Sparkles size={15} />
                 <span>Generar pregunta</span>
               </>
             )}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary filter-submit ai-mini-btn"
-              onClick={handleGenerateMiniChallenge}
-              disabled={isBusy}
-              title="Mini reto: 2 preguntas en el simulacro"
-              aria-label="Mini reto: 2 preguntas en el simulacro"
-            >
+          </button>
+
+          <button
+            type="button"
+            className="btn-secondary ws-rail-cta-sec"
+            onClick={handleGenerateMiniChallenge}
+            disabled={isBusy}
+            title="Mini reto: 2 preguntas en el simulacro"
+          >
             {isGeneratingMini ? (
               <>
-                <PulseRadarLoader size={15} color="var(--primary)" />
-                <span className="ai-mini-label">Generando…</span>
+                <PulseRadarLoader size={14} color="var(--primary)" />
+                <span>Armando mini reto…</span>
               </>
             ) : (
               <>
-                <Layers size={15} />
-                <span className="ai-mini-label">Mini reto</span>
+                <Layers size={14} />
+                <span>Mini reto (2 preg.)</span>
               </>
             )}
-            </button>
-          </div>
-        </div>
-
-        <div className="filter-row" role="radiogroup" aria-label="Área del temario">
-          <span className="filter-row-label">Área</span>
-          {visibleCategories.map((c) => {
-            const isSelected = activeCategory === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                className={`chip ${isSelected ? 'is-active' : ''}`}
-                onClick={() => setSingleCategory(c.id)}
-                disabled={isBusy}
-              >
-                {c.shortName || c.name}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="filter-row" role="radiogroup" aria-label="Nivel de las preguntas">
-          <span className="filter-row-label">Nivel</span>
-          {DIFFICULTY_OPTIONS.map((d) => {
-            const isSelected = singleDifficulty === d.id;
-            return (
-              <button
-                key={d.id}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                className={`chip ${isSelected ? 'is-active' : ''}`}
-                onClick={() => setSingleDifficulty(d.id)}
-                disabled={isBusy}
-              >
-                {d.label}
-              </button>
-            );
-          })}
+          </button>
         </div>
       </form>
 
-      {/* ================= ÁREA DE LA PREGUNTA ================= */}
-      <section className="ai-stage" aria-label="Pregunta generada">
-
+      {/* ESCENARIO DERECHO DE LA PREGUNTA */}
+      <section className="ws-stage ai-stage" aria-label="Pregunta generada">
         {isBusy && (
           <div className={`ai-status-card ${currentQuestion ? '' : 'is-standalone'}`} role="status">
             <div className="ai-status-top">
               <span className="ai-status-title">
-                <Zap size={18} className="animate-pulse" />
+                <Zap size={16} className="animate-pulse" />
                 <span>
                   {cooldownLeft > 0
-                    ? `Pausa de Groq: ${isGeneratingMini ? 'la siguiente pregunta del mini reto' : 'tu pregunta'} se pedirá en ${cooldownLeft}s`
+                    ? `Pausa de Groq: ${isGeneratingMini ? 'el mini reto' : 'tu pregunta'} se pedirá en ${cooldownLeft}s`
                     : isGeneratingMini
                       ? 'La IA está armando tu mini reto…'
-                      : `La IA está redactando tu pregunta de ${career.shortName}…`}
+                      : `Redactando caso clínico de ${career.shortName} con citas MINSA/INS…`}
                 </span>
               </span>
               <span className="ai-status-time">
-                <Clock size={14} />
+                <Clock size={13} />
                 <span>{cooldownLeft > 0 ? `${cooldownLeft}s` : `${elapsedSeconds}s`}</span>
               </span>
             </div>
             {cooldownLeft > 0 && (
               <p className="ai-status-note">
-                El plan gratuito de Groq admite una pregunta por minuto. Mientras lees, la app prepara la siguiente por ti.
+                El plan gratuito de Groq admite una solicitud por intervalo. Mientras lees, la app prepara la siguiente por ti.
               </p>
             )}
             <p className="ai-status-pearl">
-              <Lightbulb size={16} />
-              <span><strong>Perla para el examen: </strong>{activePearlsList[tipIndex % activePearlsList.length]}</span>
+              <Lightbulb size={15} />
+              <span><strong>Perla SERUMS: </strong>{activePearlsList[tipIndex % activePearlsList.length]}</span>
             </p>
           </div>
         )}
@@ -787,7 +765,7 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
         {singleError && (
           <div className="ai-error-card" role="alert">
             <div className="ai-error-text">
-              <AlertCircle size={18} />
+              <AlertCircle size={16} />
               <div>
                 <strong>No pudimos generar la pregunta</strong>
                 <p>
@@ -799,65 +777,61 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
             </div>
             <button type="button" className="btn-danger ai-error-retry" onClick={handleGenerateNextQuestion} disabled={isBusy}>
               <RefreshCw size={14} />
-              <span>Intentar otra vez</span>
+              <span>Reintentar</span>
             </button>
           </div>
         )}
 
         {currentQuestion ? (
-          <div className="ai-question-scroll" ref={questionScrollRef}>
-            {/* Contenedor que se exporta como PNG */}
-            <div ref={questionCardRef} className="ai-question-capture">
-              <QuestionCard
-                question={currentQuestion}
-                currentIndex={currentIndex}
-                totalQuestions={questionsHistory.length}
-                selectedOption={userAnswersMap[currentQuestion.id]}
-                onSelectOption={(letter) => {
-                  setUserAnswersMap((prev) => ({
-                    ...prev,
-                    [currentQuestion.id]: letter
-                  }));
-                  revealFeedback();
-                }}
-                onNext={handleNext}
-                onPrev={handlePrev}
-                isFlagged={false}
-                onToggleFlag={() => {}}
-                isSaved={!!savedQuestions[currentQuestion.id]}
-                onToggleSave={() => onToggleSave(currentQuestion)}
-                fontSize={fontSize}
-                showInstantFeedback={true}
-                allowInfiniteNext={true}
-                nextButtonLabel={nextButtonLabel}
-                isLoadingNext={isLoadingSingle}
-              />
-            </div>
+          <div ref={questionCardRef} className="ai-question-capture">
+            <QuestionCard
+              question={currentQuestion}
+              currentIndex={currentIndex}
+              totalQuestions={questionsHistory.length}
+              selectedOption={userAnswersMap[currentQuestion.id]}
+              onSelectOption={(letter) => {
+                setUserAnswersMap((prev) => ({
+                  ...prev,
+                  [currentQuestion.id]: letter
+                }));
+                revealFeedback();
+              }}
+              onNext={handleNext}
+              onPrev={handlePrev}
+              isFlagged={false}
+              onToggleFlag={() => {}}
+              isSaved={!!savedQuestions[currentQuestion.id]}
+              onToggleSave={() => onToggleSave(currentQuestion)}
+              fontSize={fontSize}
+              showInstantFeedback={true}
+              allowInfiniteNext={true}
+              nextButtonLabel={nextButtonLabel}
+              isLoadingNext={isLoadingSingle}
+            />
           </div>
         ) : (
           !isBusy && (
             <div className="ai-empty">
               <div className="ai-empty-icon">
-                <Sparkles size={28} />
+                <Sparkles size={24} />
               </div>
-              <h2 className="ai-empty-title">Practica con casos nuevos</h2>
+              <h2 className="ai-empty-title">Casos clínicos SERUMS con citas por página PDF</h2>
               <p className="ai-empty-text">
-                Elige el área arriba y pulsa <strong>Generar pregunta</strong>. Cada caso ocurre en un establecimiento I-1 a I-4 del Perú.
-                La IA puede equivocarse: contrasta la respuesta con la NTS vigente.
+                Selecciona un tema o área en el panel izquierdo y pulsa <strong>Generar pregunta</strong>. Cada caso se ubica en un establecimiento I-1 a I-4 del Perú con respaldo normativo verificable.
               </p>
 
               <div className="ai-empty-features">
                 <div className="ai-empty-feature">
-                  <span className="ai-empty-feature-title"><ShieldCheck size={16} /> Basado en las NTS e INS</span>
-                  <p>Guías y normas oficiales de HTA, diabetes, vacunas, anemia, dengue, salud materna y TBC.</p>
+                  <span className="ai-empty-feature-title"><ShieldCheck size={15} /> 15 normas MINSA e INS</span>
+                  <p>GT 006 HTA, HEARTS DM2, NTS 246 vacunas, anemia, dengue, salud materna y TB.</p>
                 </div>
                 <div className="ai-empty-feature">
-                  <span className="ai-empty-feature-title is-success"><Zap size={16} /> Lista en segundos</span>
-                  <p>Con su justificación y el descarte de las otras alternativas.</p>
+                  <span className="ai-empty-feature-title is-success"><Zap size={15} /> Justificación y descarte</span>
+                  <p>Explica la clave correcta y por qué se descartan las otras tres alternativas.</p>
                 </div>
                 <div className="ai-empty-feature">
-                  <span className="ai-empty-feature-title"><Cloud size={16} /> Se guarda en tu cuenta</span>
-                  <p>Tus guardadas y errores te esperan en cualquier dispositivo.</p>
+                  <span className="ai-empty-feature-title"><Cloud size={15} /> Guardado automático</span>
+                  <p>Exporta en TXT, PNG o JSON y conserva tu sesión sincronizada en tu cuenta.</p>
                 </div>
               </div>
             </div>
@@ -874,3 +848,5 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
     </div>
   );
 }
+
+export default AiGeneratorPage;

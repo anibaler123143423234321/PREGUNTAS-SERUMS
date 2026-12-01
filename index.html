@@ -1,26 +1,61 @@
-<!DOCTYPE html>
-<html lang="es">
+<!doctype html>
+<html lang="es" data-type="software" data-radius="soft" data-buttons="arrow" data-motion>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>CODESOFT SERUMS: preparación para Medicina Humana</title>
-    <meta name="description" content="Preparación para la evaluación SERUMS de Medicina Humana: preguntas oficiales, simulacros, repaso de errores y casos generados con IA." />
-    <meta name="theme-color" content="#f5f7f6" />
-    <meta name="page-type" content="software" />
-    <meta name="site-kind" content="software" />
-    <meta property="og:title" content="CODESOFT SERUMS: preparación para Medicina Humana" />
-    <meta property="og:description" content="Preguntas oficiales, simulacros, repaso de errores y casos clínicos generados con IA." />
+    <meta name="description" content="Simulacros oficiales de 2024-II a 2026-II y casos clínicos con IA respaldados por 15 normas del MINSA y del INS." />
     <meta property="og:type" content="website" />
+    <meta property="og:title" content="CODESOFT SERUMS: preparación para Medicina Humana" />
+    <meta property="og:description" content="500 preguntas oficiales y generador IA con citas verificadas por página PDF del MINSA y del INS." />
     <meta property="og:image" content="/img/portada-ia.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    
-    <!-- Favicon -->
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23006b70' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3'/><path d='M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4'/><circle cx='20' cy='10' r='2'/></svg>" />
-
-    <!-- Google Fonts — Preconnect for speed -->
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="site-kind" content="software" />
+    <meta name="page-type" content="software" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23111111'><circle cx='6' cy='6' r='3'/><circle cx='18' cy='6' r='3' fill='%231a4be0'/><circle cx='6' cy='18' r='3'/><circle cx='18' cy='18' r='3'/></svg>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/system.css" />
+    <link rel="stylesheet" href="/assets/ui/cards.css" />
+    <link rel="stylesheet" href="/assets/motion/motion.css" />
+    <link rel="stylesheet" href="/assets/backgrounds/backgrounds.css" />
+    <link rel="stylesheet" href="/assets/layout/layout.css" />
+    <link rel="stylesheet" href="/assets/icons/icon.css" />
+    <style>
+      :root {
+        --p-bg: #ffffff;
+        --p-surface: #f4f4f4;
+        --p-ink: #111111;
+        --p-muted: #595959;
+        --p-accent: #1a4be0;
+        --p-accent-ink: #ffffff;
+        --p-action: #1a4be0;
+        --p-action-ink: #ffffff;
+        --p-inv-bg: #111111;
+        --p-inv-surface: #1e1e1e;
+        --p-inv-ink: #ffffff;
+        --p-inv-muted: #b0b0b0;
+        --p-inv-accent: #ffffff;
+        --p-inv-accent-ink: #111111;
+        --p-inv-action: #ffffff;
+        --p-inv-action-ink: #111111;
+        --font-display: "IBM Plex Sans", system-ui, sans-serif;
+        --font-text: "IBM Plex Sans", system-ui, sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        --display-weight: 500;
+        --display-tracking: -0.025em;
+        --display-tracking-xl: -0.035em;
+        --ly-scale: 0.98;
+      }
+    </style>
+    <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700);</script>
+    <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500);</script>
+    <link rel="modulepreload" href="/assets/moments/moments.js" />
+    <link rel="modulepreload" href="/assets/moments/lib.js" />
+    <link rel="modulepreload" href="/assets/moments/word-highlight/moment.js" />
+    <script src="/assets/backgrounds/backgrounds.js"></script>
   </head>
   <body>
     <div id="root"></div>

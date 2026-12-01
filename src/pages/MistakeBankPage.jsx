@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Bookmark, Trash2, Play, CheckCircle2, ArrowLeft } from 'lucide-react';
-import { CATEGORIES } from '../../data/categories';
-import { QuestionCard } from '../ExamSimulator/QuestionCard';
+import { CATEGORIES } from '../data/categories';
+import { QuestionCard } from '../components/ExamSimulator/QuestionCard';
 
-export function MistakeBank({
+export function MistakeBankPage({
   mistakes,
   onClearMistakes,
   onRemoveMistake,
@@ -221,3 +221,5 @@ export function MistakeBank({
     </div>
   );
 }
+
+export default MistakeBankPage;

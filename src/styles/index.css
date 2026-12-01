@@ -1,0 +1,12 @@
+/* ==========================================================================
+   CODESOFT SERUMS — Manifiesto modular de estilos
+   ========================================================================== */
+
+@import "./tokens.css";
+@import "./base.css";
+@import "./layout.css";
+@import "./auth-landing.css";
+@import "./exam-and-ai.css";
+@import "./flashcards-and-search.css";
+@import "./home-docs-academies.css";
+@import "./print.css";

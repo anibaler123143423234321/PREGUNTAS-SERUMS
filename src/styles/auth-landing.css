@@ -1,0 +1,639 @@
+/* ==========================================================================
+   AUTH LANDING — Taste-Skill 2.5 (software · white-link-blue · IBM Plex)
+   Solo reglas específicas del contenido visual de AuthPage; el marco,
+   grid, tipografía, botones, nav y footer vienen de public/assets/system.css.
+   ========================================================================== */
+
+/* Hero split: foto clínica y tarjeta flotante única */
+.serums-hero-media {
+  position: relative;
+}
+
+.serums-hero-media img {
+  object-position: 82% 28%;
+}
+
+/* Sección 2: App-frame visual sobre banda oscura (dark-band) */
+.serums-appframe {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  border: 1px solid #2b303a;
+  border-radius: var(--r-lg);
+  background: #14161a;
+}
+
+.serums-appframe__rail {
+  padding: 20px 16px;
+  border-right: 1px solid #262a33;
+  background: #0f1115;
+  border-radius: var(--r-lg) 0 0 var(--r-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.serums-appframe__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffffff;
+}
+
+.serums-appframe__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6892ff;
+  flex: none;
+}
+
+.serums-appframe__nav {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.serums-appframe__nav li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: #c4cbd6;
+}
+
+.serums-appframe__nav li.is-active {
+  background: #1a4be0;
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.serums-appframe__badge {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #b7cbff;
+}
+
+.serums-appframe__nav li.is-active .serums-appframe__badge {
+  color: #ffffff;
+}
+
+.serums-appframe__meta {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #262a33;
+  display: grid;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #c4cbd6;
+}
+
+.serums-appframe__meta strong {
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.serums-appframe__timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.serums-appframe__check {
+  margin-left: auto;
+  color: #8aaaff;
+  flex: none;
+}
+
+.serums-appframe__cite-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.serums-appframe__main {
+  padding: 22px 26px;
+  background: #14161a;
+  border-radius: 0 var(--r-lg) var(--r-lg) 0;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.serums-appframe__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #c4cbd6;
+}
+
+.serums-appframe__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #353b47;
+  background: #1c1f26;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.serums-appframe__stem {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #ffffff;
+}
+
+.serums-appframe__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.serums-appframe__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid #2c313c;
+  background: #1c1f26;
+  color: #f0f3f8;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.serums-appframe__opt.is-key {
+  border-color: #6892ff;
+  background: #182447;
+  color: #ffffff;
+}
+
+.serums-appframe__letter {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  background: #2b303a;
+  color: #ffffff;
+}
+
+.serums-appframe__opt.is-key .serums-appframe__letter {
+  background: #1a4be0;
+  color: #ffffff;
+}
+
+.serums-appframe__rationale {
+  padding: 14px 16px;
+  border-radius: var(--r-sm);
+  border: 1px solid #262a33;
+  background: #101318;
+  display: grid;
+  gap: 6px;
+}
+
+.serums-appframe__rationale strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: #c7d7ff;
+}
+
+.serums-appframe__rationale p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #e4e8f0;
+}
+
+.serums-appframe__cite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid #3554a6;
+  background: #16213d;
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.serums-appframe__cite code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #c7d7ff;
+}
+
+/* Sección 3: Momento word-highlight + tabla de normas */
+.serums-statement-wrap {
+  display: grid;
+  gap: 20px;
+}
+
+.serums-normas-head {
+  margin-bottom: 0;
+}
+
+.serums-statement-text {
+  margin: 0;
+  max-width: 34ch;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 1.85vw + 12px, 34px);
+  font-weight: 500;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+}
+
+.serums-norm-rows .rows__name {
+  text-wrap: pretty;
+}
+
+.serums-norm-rows .rows__name small {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.serums-norm-rows .rows__value {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+/* Sección 4: Acceso (Google OAuth + Correo/Contraseña) */
+.serums-access-card {
+  padding: 28px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.serums-access-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.serums-access-head h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.serums-google-btn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: #111111;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+}
+
+.serums-google-btn:hover:not(:disabled) {
+  border-color: #111111;
+  background: #f7f7f7;
+  transform: translateY(-1px);
+}
+
+.serums-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.serums-divider::before,
+.serums-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.serums-auth-form {
+  display: grid;
+  gap: 12px;
+}
+
+.serums-auth-field {
+  display: grid;
+  gap: 6px;
+}
+
+.serums-auth-field label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.serums-auth-input-wrap {
+  position: relative;
+}
+
+.serums-auth-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: #111111;
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.serums-auth-input.has-eye {
+  padding-right: 48px;
+}
+
+.serums-auth-input:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+  border-color: var(--action);
+}
+
+.serums-eye-btn {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+
+.serums-eye-btn:hover {
+  color: var(--ink);
+}
+
+.serums-auth-error {
+  margin: 0;
+  font-size: 13px;
+  color: #b42318;
+}
+
+.serums-auth-status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.serums-auth-status.is-empty {
+  display: block;
+  min-height: 0;
+  line-height: 0;
+  margin-top: -12px;
+}
+
+.serums-auth-status.is-error {
+  color: #b42318;
+}
+
+.serums-auth-status.is-ok {
+  color: #157347;
+}
+
+.serums-auth-switch {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.serums-switch-btn {
+  border: none;
+  background: none;
+  padding: 6px 0;
+  min-height: 44px;
+  color: var(--action);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.serums-access-head-block {
+  margin-bottom: 24px;
+}
+
+.serums-progress-visual {
+  padding: 20px 22px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: #ffffff;
+  display: grid;
+  gap: 16px;
+}
+
+.serums-progress-visual__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.serums-progress-visual__top strong {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--action);
+}
+
+.serums-coverage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.serums-coverage-list li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.serums-coverage-list li svg {
+  color: var(--action);
+}
+
+.serums-coverage-list li code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.footer__col a {
+  overflow-wrap: anywhere;
+}
+
+.serums-progress-visual__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.serums-access-note {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.close__word {
+  line-height: 1;
+  overflow: visible;
+  padding-top: 0.06em;
+}
+
+@media (max-width: 1023px) {
+  .serums-appframe {
+    grid-template-columns: 1fr;
+  }
+
+  .serums-appframe__main {
+    border-radius: var(--r-lg);
+  }
+
+  .serums-appframe__rail {
+    display: none;
+  }
+
+  .serums-appframe__options {
+    grid-template-columns: 1fr;
+  }
+
+  .serums-access-card {
+    margin-top: 20px;
+    padding: 20px;
+  }
+}
+
+@media (max-width: 639px) {
+  .serums-access-head-block {
+    margin-bottom: 14px;
+  }
+
+  .serums-progress-visual {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .serums-coverage-list li {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 8px 0;
+    font-size: 13px;
+  }
+
+  .serums-access-card {
+    margin-top: 14px;
+    padding: 18px;
+  }
+
+  .serums-appframe__main {
+    padding: 16px;
+    gap: 10px;
+  }
+
+  .serums-appframe__stem {
+    font-size: 15px;
+  }
+
+  .serums-statement-text {
+    font-size: 22px;
+    line-height: 1.26;
+  }
+
+  .serums-statement-wrap {
+    gap: 16px;
+  }
+
+  .close__word {
+    font-size: clamp(44px, 14.5vw, 72px);
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 374px) {
+  .nav__bar {
+    gap: 6px;
+  }
+
+  .nav__logo {
+    font-size: 15px;
+    gap: 6px;
+  }
+
+  .nav:not(.is-open) .nav__actions .btn {
+    padding-inline: 8px;
+    font-size: 13px;
+    gap: 4px;
+  }
+}
