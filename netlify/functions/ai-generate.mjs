@@ -6,8 +6,8 @@
 //   VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (o SUPABASE_URL / SUPABASE_ANON_KEY)
 
 const GROQ_MODEL = 'openai/gpt-oss-120b';
-const MAX_SYSTEM_CHARS = 8000;
-const MAX_USER_CHARS = 4000;
+const MAX_SYSTEM_CHARS = 12000;
+const MAX_USER_CHARS = 16000;
 const MAX_TOKENS = 2500;
 
 function jsonResponse(body, status = 200) {

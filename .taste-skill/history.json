@@ -1,13 +1,21 @@
 {
   "palettes": [
-    "linen-harbour"
+    "linen-harbour",
+    "teal-on-paper"
   ],
   "types": [
-    "funnel"
+    "funnel",
+    "epilogue"
   ],
   "dealt": [
     "funnel",
     "urbanist",
-    "host"
+    "host",
+    "epilogue",
+    "plex",
+    "manrope",
+    "outfit",
+    "geist",
+    "manrope"
   ]
 }

@@ -5,6 +5,7 @@ import { fetchCloudAiQuestions, isSupabaseConfigured } from '../../services/supa
 import { sanitizeMedicalSearch } from '../../utils/securitySanitizer';
 import { PulseRadarLoader } from '../Common/AnimatedIcons';
 import { ReferencePanel } from '../Common/ReferencePanel';
+import { ExplanationContent } from '../Common/ExplanationContent';
 
 const PAGE_SIZE = 40;
 const TRIVIAL_EXPLANATION = /^La respuesta correcta es la opción [A-D]\b/;
@@ -364,7 +365,7 @@ export function QuestionFinder({
                         <BookOpen size={15} />
                         <span>{isOfficial(mq) ? 'Comentario' : 'Justificación clínica y normativa'}</span>
                       </div>
-                      <div className="feedback-body">{mExplanation}</div>
+                      <ExplanationContent text={mExplanation} />
                     </div>
                   )}
                   {mPearl && (
@@ -378,7 +379,11 @@ export function QuestionFinder({
                   )}
                   {(mq.references || !isOfficial(mq)) && (
                     <div className="feedback-block reference-feedback-block">
-                      <ReferencePanel references={mq.references} sourceIds={mq.referenceSourceIds} />
+                      <ReferencePanel
+                        references={mq.references}
+                        sourceIds={mq.referenceSourceIds}
+                        retrievedSources={mq.retrievedSources}
+                      />
                     </div>
                   )}
                 </section>

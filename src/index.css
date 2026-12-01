@@ -251,7 +251,8 @@ a {
 }
 
 input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: none;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 kbd {
@@ -1766,6 +1767,7 @@ kbd {
 .reference-claim {
   margin-top: 0.8rem;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .reference-source-list {
@@ -1815,19 +1817,28 @@ kbd {
   color: var(--text-main);
   font-size: 0.87rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .reference-source-copy small {
   color: var(--text-muted);
   font-size: 0.76rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.reference-sublinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.9rem;
+  margin: 0.45rem 0 0 2.65rem;
 }
 
 .reference-update-link {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  margin: 0.4rem 0 0 2.65rem;
   color: var(--primary);
   font-size: 0.78rem;
   font-weight: 600;
@@ -1848,12 +1859,12 @@ kbd {
 
 @media (max-width: 520px) {
   .reference-feedback-block {
-    padding-right: 0.75rem;
-    padding-left: 0.75rem;
+    padding-right: 0;
+    padding-left: 0;
   }
 
   .reference-panel {
-    padding: 0.8rem;
+    padding: 0.85rem;
   }
 
   .reference-source-link {
@@ -1861,12 +1872,9 @@ kbd {
     padding: 0.65rem;
   }
 
-  .reference-update-link {
-    margin-left: 2.35rem;
-  }
-
+  .reference-sublinks,
   .reference-section-label {
-    margin-left: 2.35rem;
+    margin-left: 0;
   }
 }
 
@@ -1905,6 +1913,10 @@ kbd {
 
 .clinical-explanation-section.is-distractors .clinical-explanation-title::before {
   background: var(--warning);
+}
+
+.clinical-explanation-section.is-pearl .clinical-explanation-title::before {
+  background: var(--success);
 }
 
 .clinical-explanation-copy {
@@ -2996,6 +3008,7 @@ kbd {
 
   .ai-workspace {
     height: calc(100dvh - var(--header-h) - 1px - 1.75rem - 1.25rem);
+    min-height: 520px;
   }
 
   .ai-page-head,
@@ -3010,7 +3023,7 @@ kbd {
 
   .ai-question-scroll {
     flex: 1;
-    min-height: 0;
+    min-height: 300px;
     overflow-y: auto;
     overscroll-behavior: contain;
     border-radius: var(--radius-lg);
@@ -3453,11 +3466,18 @@ kbd {
   margin: 0.35rem 0 0 0.75rem;
 }
 
+.flashcard-source-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.85rem;
+  margin: 0.35rem 0 0 0.75rem;
+}
+
 .flashcard-citations .flashcard-source-update {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin: 0.35rem 0 0 0.75rem;
   color: var(--primary);
   font-size: 0.77rem;
   font-weight: 600;
@@ -3857,8 +3877,8 @@ kbd {
 .flashcards-view .flashcard-3d-card {
   position: relative;
   display: block;
-  height: clamp(270px, calc(100dvh - 590px), 410px);
-  min-height: 270px;
+  height: clamp(400px, calc(100dvh - 380px), 560px);
+  min-height: 380px;
   border-radius: var(--radius-lg);
 }
 
@@ -3921,9 +3941,24 @@ kbd {
 }
 
 .flashcards-view .flashcard-explanation > p,
+.flashcards-view .flashcard-explanation .clinical-explanation-copy,
+.flashcards-view .flashcard-explanation .clinical-distractor-list p,
 .flashcards-view .flashcard-pearl-box .feedback-body {
   font-size: 0.86rem;
-  line-height: 1.48;
+  line-height: 1.5;
+}
+
+.flashcards-view .flashcard-explanation .clinical-explanation {
+  gap: 0.75rem;
+}
+
+.flashcards-view .flashcard-explanation .clinical-explanation-section + .clinical-explanation-section {
+  padding-top: 0.65rem;
+}
+
+.flashcards-view .flashcard-explanation .clinical-distractor-list li {
+  padding: 0.45rem 0;
+  gap: 0.55rem;
 }
 
 .flashcards-view .flashcard-pearl-box {
@@ -4131,26 +4166,26 @@ kbd {
   }
 
   .flashcards-view .flashcard-3d-card {
-    height: clamp(250px, calc(100dvh - 555px), 370px);
-    min-height: 250px;
+    height: clamp(340px, calc(100dvh - 380px), 480px);
+    min-height: 340px;
   }
 
   .flashcards-view .flashcard-face {
-    padding: 0.75rem 0.8rem;
+    padding: 0.9rem 0.95rem;
   }
 
   .flashcards-view .flashcard-options-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.3rem;
+    gap: 0.35rem;
   }
 
   .flashcards-view .flashcard-options-list li {
-    padding: 0.35rem 0.42rem;
+    padding: 0.45rem 0.55rem;
   }
 
   .flashcards-view .flashcard-question-text {
-    font-size: 0.94rem;
-    line-height: 1.4;
+    font-size: 0.96rem;
+    line-height: 1.45;
   }
 
   .flashcards-view .flash-actions {
@@ -4180,9 +4215,14 @@ kbd {
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 560px) {
   .flashcards-view .flashcard-options-list {
     grid-template-columns: 1fr;
+  }
+
+  .flashcard-source-sections,
+  .flashcard-source-links {
+    margin-left: 0;
   }
 }
 
@@ -4470,7 +4510,8 @@ kbd {
   }
 }
 
-.auth-card h2 {
+.auth-card h2,
+.auth-card-title {
   font-size: 1.5rem;
 }
 
@@ -4629,6 +4670,24 @@ kbd {
   color: var(--text-secondary);
 }
 
+.auth-section-cta {
+  justify-self: start;
+  min-height: 56px;
+  padding: 0 1.4rem;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .auth-section-cta {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 /* Vista previa de la pregunta en el login */
 .preview-card {
   position: relative;
@@ -4717,13 +4776,14 @@ kbd {
   max-width: var(--wrap);
   margin: 0 auto;
   padding: 1.25rem var(--gut) 1.5rem;
-  background: linear-gradient(var(--border-subtle), var(--border-subtle)) no-repeat top center / calc(100% - 2 * var(--gut)) 1px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-app);
   display: flex;
   justify-content: space-between;
   gap: 0.5rem 1.5rem;
   flex-wrap: wrap;
   font-size: 0.8125rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* Entrada del héroe al cargar */
@@ -7756,7 +7816,8 @@ kbd {
   box-shadow: 0 2px 5px rgba(11, 36, 42, 0.06), 0 28px 64px -38px rgba(6, 27, 32, 0.48);
 }
 
-.auth-card h2 {
+.auth-card h2,
+.auth-card-title {
   font-size: 1.75rem;
   line-height: 1.1;
   letter-spacing: -0.035em;
@@ -7836,7 +7897,7 @@ kbd {
   border-top: 1px solid var(--border-subtle);
   font-size: 0.8125rem;
   line-height: 1.45;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .auth-trust svg {
@@ -7930,7 +7991,8 @@ kbd {
     border-radius: 16px;
   }
 
-  .auth-card h2 {
+  .auth-card h2,
+  .auth-card-title {
     font-size: 1.5rem;
   }
 
@@ -7994,14 +8056,16 @@ kbd {
 }
 
 /* En las vistas de una sola pantalla (Inicio y Generador IA) el pie también cabe */
-@media (min-width: 641px) and (min-height: 600px) {
+@media (min-width: 1100px) and (min-height: 600px) {
   .app-footer {
     height: var(--footer-h);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
 
+@media (min-width: 641px) and (min-height: 600px) {
   .ai-workspace {
     height: calc(100dvh - var(--header-h) - var(--footer-h) - 1px - 1.75rem - 1.25rem);
   }

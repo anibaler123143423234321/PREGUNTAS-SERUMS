@@ -1,0 +1,59 @@
+{
+ "start": "2026-11-28T04:20:30.605Z",
+ "round": 0,
+ "idle": 0,
+ "errors": 2,
+ "status": "error",
+ "history": [
+  {
+   "at": "2026-11-29T06:01:35.532Z",
+   "mode": "manual",
+   "status": "error",
+   "fails": 0,
+   "round": 0,
+   "reused": false,
+   "stopHookActive": false
+  },
+  {
+   "at": "2026-11-29T08:02:38.949Z",
+   "mode": "manual",
+   "status": "error",
+   "fails": 0,
+   "round": 0,
+   "reused": false,
+   "stopHookActive": false
+  }
+ ],
+ "max": 3,
+ "marker": {
+  "page": null,
+  "dir": "/Users/dagnerchumanlluen/Documents/USS/PREGUNTAS-SERUMS",
+  "kind": "software",
+  "start": "2026-11-28T04:20:30.605Z",
+  "by": "start.mjs",
+  "url": "http://127.0.0.1:3000/",
+  "category": "preparación SERUMS",
+  "primary": "Generar caso con IA"
+ },
+ "manual": true,
+ "fp": "728e27d544a309e0",
+ "page": "http://127.0.0.1:3000/",
+ "found": {
+  "fails": [],
+  "warns": [],
+  "crashed": [
+   "the copy (the page showed no <main>, <section> or <h1> to lint)",
+   "consistency.mjs gave no report (exit 1: Error: Chrome exited early (null))",
+   "check.mjs could not run (exit 2: check: Chrome did not start)"
+  ],
+  "seconds": {
+   "consistency": 0,
+   "layout": 15
+  }
+ },
+ "open": [],
+ "waived": [],
+ "warnCount": 0,
+ "note": "the copy (the page showed no <main>, <section> or <h1> to lint); consistency.mjs gave no report (exit 1: Error: Chrome exited early (null)); check.mjs could not run (exit 2: check: Chrome did not start)",
+ "at": "2026-11-29T08:02:38.951Z"
+}

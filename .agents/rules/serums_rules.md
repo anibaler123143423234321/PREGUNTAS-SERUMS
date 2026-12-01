@@ -1,7 +1,7 @@
 # Reglas Maestras del Proyecto CODESOFT SERUMS 2026
 
 ## 1. Calibración Médica y Normativa MINSA
-- Toda pregunta clínica generada debe apegarse estrictamente a la realidad peruana y las Normas Técnicas de Salud (NTS) vigentes (Anemia NTS 213-2024, TB NTS 221-2024, Dengue NTS 211, Código Rojo 4T, Zuspan, Esquema de Vacunación 196, Categorización NTS 021, RIS DL 1497).
+- Toda pregunta clínica generada debe apegarse estrictamente a la realidad peruana y las Normas Técnicas de Salud (NTS) y Guías Técnicas vigentes (Anemia NTS 213-2024 y RM 429-2024, TB NTS 221-2024, Dengue NTS 211-2024 y NTS 198-2023, Inmunizaciones NTS 246-2026 y Cadena de Frío NTS 242-2026, HTA GT 006-INS/CETS-2026 y Vía HEARTS, DM2 Vía HEARTS v1.2 y RM 719-2015, Salud Materna NTS 105 / Código Rojo 4T / Zuspan, Categorización NTS 021, RIS DL 1497).
 - Las explicaciones deben contener **siempre** la justificación de la clave correcta y el descarte técnico y detallado de cada uno de los 3 distractores.
 
 ## 2. Diversidad Geográfica

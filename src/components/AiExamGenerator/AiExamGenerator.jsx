@@ -316,7 +316,7 @@ PERLA DE ALTO RENDIMIENTO SERUMS:
 --------------------------------------------------------------------------------
 ${question.pearl || 'Sin perla disponible.'}
 
-REFERENCIAS NORMATIVAS: ${question.references || 'Normas Técnicas de Salud MINSA'}
+REFERENCIAS NORMATIVAS: ${question.references || 'Sin fuente oficial recuperada en el índice local (contrasta con la norma vigente)'}
 ================================================================================
 CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigente
 ================================================================================
@@ -848,8 +848,8 @@ CODESOFT SERUMS • Pregunta generada con IA: verifica siempre con la NTS vigent
 
               <div className="ai-empty-features">
                 <div className="ai-empty-feature">
-                  <span className="ai-empty-feature-title"><ShieldCheck size={16} /> Basado en las NTS</span>
-                  <p>Normas técnicas de anemia, dengue, salud materna y TBC.</p>
+                  <span className="ai-empty-feature-title"><ShieldCheck size={16} /> Basado en las NTS e INS</span>
+                  <p>Guías y normas oficiales de HTA, diabetes, vacunas, anemia, dengue, salud materna y TBC.</p>
                 </div>
                 <div className="ai-empty-feature">
                   <span className="ai-empty-feature-title is-success"><Zap size={16} /> Lista en segundos</span>

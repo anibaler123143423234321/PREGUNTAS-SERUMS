@@ -66,20 +66,36 @@ const SHORTCUTS = [
 
 const NORMS = [
   {
-    code: 'NTS N° 213-MINSA/DGIESP-2024',
-    body: 'Manejo integral y prevención de la anemia en el niño menor de 36 meses. Dosificación preventiva de 2 mg/kg/día y terapéutica de 3 mg/kg/día por 6 meses.'
+    code: 'Guía Técnica N.° 006-INS/CETS-2026 y Vía HEARTS HTA (RD N.° 000025-2024-DGIESP)',
+    body: 'HTA en adultos ≥ 18 años: umbral ≥ 140/90 mmHg (o ≥ 130/80 en alto riesgo/DM2/ERC/ECV). Terapia combinada de inicio con IECA/ARA II + BCC o tiazida; en protocolo HEARTS pasos 1–3 con losartán o enalapril + amlodipino + hidroclorotiazida y evaluación mensual.'
   },
   {
-    code: 'NTS N° 221-MINSA/DGIESP-2024',
-    body: 'Prevención y control de la tuberculosis. Diagnóstico molecular con GeneXpert MTB/RIF, esquema 2HREZ/4H3R3 y terapia preventiva con esquema semanal 3HP.'
+    code: 'Vía HEARTS DM2 v1.2 (RD N.° 000025-2024-DGIESP) y RM N.° 719-2015-MINSA',
+    body: 'Diabetes tipo 2 en el primer nivel: diagnóstico con glucemia en ayunas ≥ 126 mg/dL (confirmada ≤ 72 h) o aleatoria > 200 mg/dL con síntomas. Meta HbA1c < 7 % (< 8 % en adulto mayor/fragilidad). Escalamiento con metformina 500–850 mg y gliclazida 30–60 mg; atorvastatina 20 mg desde los 40 años (40 mg + AAS 100 mg si hay ECV).'
   },
   {
-    code: 'NTS N° 211-MINSA (dengue)',
-    body: 'Manejo del dengue con signos de alarma. Hidratación endovenosa inmediata con ClNa 0.9% y contraindicación absoluta de AINE y de la vía intramuscular.'
+    code: 'NTS N.° 246-MINSA/DGIESP-2026 (RM 561-2026) y NTS 242-2026 (Cadena de frío)',
+    body: 'Esquema Nacional de Inmunizaciones por curso de vida (BCG ≥ 1,500 g, Hexavalente/Pentavalente, Tdap 20–36 sem, VRS 32–36 sem y monoclonal nirsevimab, VPH dosis única a los 11 años) y cadena de frío estricta de +2 °C a +8 °C.'
   },
   {
-    code: 'Clave roja y preeclampsia (Zuspan)',
-    body: 'Hemorragia posparto (4T, oxitocina, ácido tranexámico 1 g EV) y prevención de la eclampsia con sulfato de magnesio (bolo de 4 g más infusión de 1 a 2 g/h).'
+    code: 'NTS N.° 213-MINSA/DGIESP-2024 y RM N.° 429-2024-MINSA (Anemia)',
+    body: 'Ajuste de Hb por altitud desde 500 msnm, adherencia adecuada ≥ 75 % mensual, prevención 2 mg/kg/día (< 24 m) o 30 mg/día (24–59 m) y tratamiento 3 mg/kg/día durante 6 meses continuos.'
+  },
+  {
+    code: 'NTS N.° 221-MINSA/DGIESP-2024 (RM 894-2024, Tuberculosis)',
+    body: 'Sintomático respiratorio ≥ 15 días, diagnóstico molecular rápido (GeneXpert/PDRm), esquema sensible 2(HREZ) diario 50 dosis + 4(HR) diario 100 dosis y TPT semanal 3HP en mayores de 2 años.'
+  },
+  {
+    code: 'NTS N.° 211-MINSA/DGIESP-2024 y NTS N.° 198-MINSA/DIGESA-2023 (Dengue)',
+    body: 'Control vectorial con pyriproxyfen al 100 % en escenarios II y III, hidratación isotónica con NaCl 0,9 % en grupo B2 (10 mL/kg en 1 h) y contraindicación de AINE e intramuscular.'
+  },
+  {
+    code: 'NTS N.° 105-MINSA/DGSP-V.01 y RM N.° 686-2023-MINSA (Salud Materna)',
+    body: 'Control prenatal reenfocado (≥ 6 controles y ecografías basales), hemorragia posparto (4T, oxitocina, ácido tranexámico 1 g EV < 3 h) y preeclampsia severa (esquema Zuspan: bolo 4 g + 1–2 g/h de sulfato de magnesio).'
+  },
+  {
+    code: 'NTS N.° 021-MINSA/DGSP-V.03 (RM 546-2011, Categorización de EESS)',
+    body: 'Categorías I-1 a III-2 asignadas por la autoridad sanitaria regional (DIRESA/GERESA/DIRIS), UPSS mínimas, actividades obligatorias por capacidad resolutiva y cartera de servicios en el primer nivel.'
   }
 ];
 
@@ -215,6 +231,11 @@ export function DocsModal({ isOpen, onClose, showTechnical = false, onGoToTab })
               <h3 className="docs-h3">Dónde se guarda tu avance</h3>
               <p className="docs-text">
                 Tus errores, preguntas guardadas e historial se guardan en este navegador y, con tu cuenta, se respaldan en la nube para verlos desde otro equipo.
+              </p>
+
+              <h3 className="docs-h3">Marco del examen y actualización normativa</h3>
+              <p className="docs-text">
+                El banco oficial reúne los 5 cuadernillos del MINSA (2024-II a 2026-II). Tras el fallo de la Corte Suprema notificado el 30 de noviembre de 2026 que anula el DS N.° 013-2024-SA, cualquier cambio oficial en la modalidad de evaluación futura queda sujeto a su publicación en el diario oficial El Peruano y a las directivas del MINSA; el contenido clínico de las NTS y guías técnicas vigentes sigue siendo la base central de preparación.
               </p>
             </>
           )}

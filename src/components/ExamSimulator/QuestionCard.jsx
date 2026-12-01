@@ -1,27 +1,45 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Flag, Bookmark, Sparkles, ChevronLeft, ChevronRight, CheckCircle2, XCircle, Target, BookOpen, Bot, RefreshCw } from 'lucide-react';
 import { CATEGORIES } from '../../data/categories';
-import { explainOfficialQuestion } from '../../services/aiService';
+import { explainOfficialQuestion, getAiActivity, subscribeAiActivity } from '../../services/aiService';
 import { useCareer } from '../../context/CareerContext';
 import { ReferencePanel } from '../Common/ReferencePanel';
+import { ExplanationContent } from '../Common/ExplanationContent';
 
 // Explicaciones IA de preguntas oficiales, guardadas en el navegador para no repetir llamadas
 const EXPLANATION_CACHE_KEY = 'serums_ai_explanations';
 const MAX_CACHED_EXPLANATIONS = 500;
 
+function normalizeExplanationPayload(entry) {
+  if (!entry) return null;
+  if (typeof entry === 'string') {
+    const trimmed = entry.trim();
+    return trimmed ? { text: trimmed, references: '', referenceSourceIds: [], retrievedSources: [] } : null;
+  }
+  if (typeof entry === 'object' && entry.text) {
+    return {
+      text: String(entry.text).trim(),
+      references: String(entry.references || ''),
+      referenceSourceIds: Array.isArray(entry.referenceSourceIds) ? entry.referenceSourceIds : [],
+      retrievedSources: Array.isArray(entry.retrievedSources) ? entry.retrievedSources : []
+    };
+  }
+  return null;
+}
+
 function readCachedExplanation(questionId) {
   try {
     const cache = JSON.parse(localStorage.getItem(EXPLANATION_CACHE_KEY) || '{}');
-    return cache[questionId] || '';
+    return normalizeExplanationPayload(cache[questionId]);
   } catch {
-    return '';
+    return null;
   }
 }
 
-function cacheExplanation(questionId, text) {
+function cacheExplanation(questionId, payload) {
   try {
     const cache = JSON.parse(localStorage.getItem(EXPLANATION_CACHE_KEY) || '{}');
-    cache[questionId] = text;
+    cache[questionId] = payload;
     const ids = Object.keys(cache);
     if (ids.length > MAX_CACHED_EXPLANATIONS) {
       ids.slice(0, ids.length - MAX_CACHED_EXPLANATIONS).forEach((id) => delete cache[id]);
@@ -30,92 +48,6 @@ function cacheExplanation(questionId, text) {
   } catch {
     // localStorage lleno o no disponible: la explicación solo se muestra en pantalla
   }
-}
-
-function parseExplanationSections(value) {
-  const text = String(value || '').replace(/\r\n?/g, '\n').trim();
-  if (!text) return [];
-
-  const headingPattern = /(?:^|\n)[ \t]*\*{0,2}(JUSTIFICACI[ÓO]N(?:[ \t]+DE[ \t]+LA[ \t]+RESPUESTA[ \t]+CORRECTA)?|DESCARTE[ \t]+DE[ \t]+DISTRACTORES|AN[ÁA]LISIS[ \t]+DE[ \t]+DISTRACTORES)\*{0,2}[ \t]*:[ \t]*\*{0,2}[ \t]*/gi;
-  const matches = [...text.matchAll(headingPattern)];
-  if (matches.length === 0) return [{ kind: 'prose', title: '', body: text }];
-
-  const sections = [];
-  const intro = text.slice(0, matches[0].index).trim();
-  if (intro) sections.push({ kind: 'prose', title: '', body: intro });
-
-  matches.forEach((match, index) => {
-    const heading = match[1].toLocaleUpperCase('es-PE');
-    const kind = heading.startsWith('JUSTIFICACI') ? 'rationale' : 'distractors';
-    const nextMatch = matches[index + 1];
-    const bodyStart = match.index + match[0].length;
-    const body = text.slice(bodyStart, nextMatch ? nextMatch.index : text.length).trim();
-
-    if (!body) return;
-    sections.push({
-      kind,
-      title: kind === 'rationale' ? 'Por qué esta respuesta es correcta' : 'Por qué las otras opciones no aplican',
-      body
-    });
-  });
-
-  return sections.length ? sections : [{ kind: 'prose', title: '', body: text }];
-}
-
-function parseDistractorItems(value) {
-  const lines = String(value || '').split('\n').map((line) => line.trim()).filter(Boolean);
-  const startsOption = (line) => /^(?:[-*•]\s*)?Opción\s+[A-D]\b/i.test(line);
-  if (!lines.some(startsOption)) return [];
-
-  const items = [];
-  let current = null;
-  for (const line of lines) {
-    const cleaned = line.replace(/^[-*•]\s*/, '');
-    const match = cleaned.match(/^Opción\s+([A-D])(?:\s*[:.)-]\s*)(.*)$/i);
-    if (match) {
-      if (current) items.push(current);
-      current = { letter: match[1].toUpperCase(), text: match[2].trim() };
-    } else if (current) {
-      current.text = `${current.text} ${cleaned}`.trim();
-    } else {
-      return [];
-    }
-  }
-  if (current) items.push(current);
-  return items;
-}
-
-function ExplanationContent({ text }) {
-  const sections = parseExplanationSections(text);
-  if (sections.length === 0) return null;
-  if (sections.length === 1 && sections[0].kind === 'prose') {
-    return <div className="feedback-body">{sections[0].body}</div>;
-  }
-
-  return (
-    <div className="clinical-explanation">
-      {sections.map((section, index) => {
-        const distractors = section.kind === 'distractors' ? parseDistractorItems(section.body) : [];
-        return (
-          <section key={`${section.kind}-${index}`} className={`clinical-explanation-section is-${section.kind}`}>
-            {section.title && <h4 className="clinical-explanation-title">{section.title}</h4>}
-            {distractors.length > 0 ? (
-              <ul className="clinical-distractor-list">
-                {distractors.map((item) => (
-                  <li key={item.letter}>
-                    <span className="clinical-option-letter">{item.letter}</span>
-                    <p>{item.text}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="clinical-explanation-copy">{section.body}</p>
-            )}
-          </section>
-        );
-      })}
-    </div>
-  );
 }
 
 export function QuestionCard({
@@ -138,12 +70,26 @@ export function QuestionCard({
   isLoadingNext = false
 }) {
   const career = useCareer();
-  const [aiExplanation, setAiExplanation] = useState('');
+  const [aiExplanation, setAiExplanation] = useState(null);
   const [isExplaining, setIsExplaining] = useState(false);
   const [explainError, setExplainError] = useState('');
 
+  const [aiActivity, setAiActivity] = useState(getAiActivity);
+  useEffect(() => subscribeAiActivity(setAiActivity), []);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    setAiExplanation(question ? readCachedExplanation(question.id) : '');
+    setNow(Date.now());
+    if (aiActivity.nextSlotAt <= Date.now()) return undefined;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= aiActivity.nextSlotAt) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [aiActivity.nextSlotAt]);
+  const cooldownLeft = aiActivity.inFlight ? 0 : Math.max(0, Math.ceil((aiActivity.nextSlotAt - now) / 1000));
+
+  useEffect(() => {
+    setAiExplanation(question ? readCachedExplanation(question.id) : null);
     setExplainError('');
     setIsExplaining(false);
   }, [question?.id]);
@@ -158,9 +104,13 @@ export function QuestionCard({
     setIsExplaining(true);
     setExplainError('');
     try {
-      const text = await explainOfficialQuestion({ question, careerId: question.career || career.id });
-      cacheExplanation(questionId, text);
-      setAiExplanation(text);
+      const payload = normalizeExplanationPayload(
+        await explainOfficialQuestion({ question, careerId: question.career || career.id })
+      );
+      if (payload) {
+        cacheExplanation(questionId, payload);
+        setAiExplanation(payload);
+      }
     } catch (err) {
       setExplainError(err.message || 'No se pudo generar la explicación.');
     } finally {
@@ -348,7 +298,16 @@ export function QuestionCard({
                     <Bot size={15} />
                     <span>Explicación con IA</span>
                   </div>
-                  <ExplanationContent text={aiExplanation} />
+                  <ExplanationContent text={aiExplanation.text} />
+                  {aiExplanation.retrievedSources?.length > 0 && (
+                    <div className="reference-feedback-block">
+                      <ReferencePanel
+                        references={aiExplanation.references}
+                        sourceIds={aiExplanation.referenceSourceIds}
+                        retrievedSources={aiExplanation.retrievedSources}
+                      />
+                    </div>
+                  )}
                   <p className="feedback-note">
                     Generada con IA a partir de la clave oficial del MINSA. Puede contener errores: contrástala con la norma técnica vigente.
                   </p>
@@ -366,7 +325,11 @@ export function QuestionCard({
                     disabled={isExplaining}
                   >
                     {isExplaining ? <RefreshCw size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                    <span>{isExplaining ? 'Preparando la explicación…' : 'Explicar la respuesta con IA'}</span>
+                    <span>
+                      {isExplaining
+                        ? (cooldownLeft > 0 ? `Esperando turno de Groq (${cooldownLeft}s)…` : 'Preparando la explicación…')
+                        : 'Explicar la respuesta con IA'}
+                    </span>
                   </button>
                 </>
               )}
@@ -386,7 +349,11 @@ export function QuestionCard({
 
           {(question.references || String(question.id || '').startsWith('ai-gen')) && (
             <div className="feedback-block reference-feedback-block">
-              <ReferencePanel references={question.references} sourceIds={question.referenceSourceIds} />
+              <ReferencePanel
+                references={question.references}
+                sourceIds={question.referenceSourceIds}
+                retrievedSources={question.retrievedSources}
+              />
             </div>
           )}
         </section>

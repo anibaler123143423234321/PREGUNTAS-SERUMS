@@ -3,5 +3,8 @@
  "dir": "/Users/dagnerchumanlluen/Documents/USS/PREGUNTAS-SERUMS",
  "kind": "software",
  "start": "2026-11-28T04:20:30.605Z",
- "by": "start.mjs"
+ "by": "start.mjs",
+ "url": "http://127.0.0.1:3000/",
+ "category": "preparación SERUMS",
+ "primary": "Generar caso con IA"
 }

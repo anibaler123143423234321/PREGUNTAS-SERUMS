@@ -11,9 +11,9 @@ import { REFERENCE_SOURCES } from '../data/referenceSources';
 const TREND_TOPIC_SHARE = 0.5;
 const TEMARIO_TOPIC_SEEDS = [...SERUMS_RANDOM_TOPIC_SEEDS, ...TEMARIO_TOPICS.map((t) => t.topic)];
 
-// El dengue, la malaria, el zika o la fiebre amarilla no se transmiten en la sierra alta: esos casos se ubican
-// por debajo de 2,000 msnm (antes salían casos de dengue autóctono en Lircay, a 3,278 msnm)
-const LOWLAND_TOPIC = /dengue|aedes|zika|chikungu|malaria|paludismo|fiebre amarilla/i;
+// El dengue, la malaria, el zika, la fiebre amarilla o el accidente bothrópico (jergón) no ocurren en sierra alta:
+// esos casos se ubican por debajo de 2,000 msnm.
+const LOWLAND_TOPIC = /dengue|aedes|zika|chikungu|malaria|paludismo|fiebre amarilla|bothrops|jerg[oó]n|of[ií]dic/i;
 const LOWLAND_LOCATIONS = PERU_SERUMS_LOCATIONS.filter((location) => Number(/([\d.,]+)\s*msnm/i.exec(location.geo || '')?.[1]?.replace(/[.,]/g, '')) < 2000);
 
 function pickCaseLocation(caseTopic) {
@@ -21,22 +21,75 @@ function pickCaseLocation(caseTopic) {
   return LOWLAND_LOCATIONS[Math.floor(Math.random() * LOWLAND_LOCATIONS.length)];
 }
 
-const OFFICIAL_DOCUMENTS = {
+export const OFFICIAL_DOCUMENTS = {
   'NTS_021_Categorizacion_MINSA_V03_texto.pdf': 'nts021',
   'NTS_105_Salud_Materna_RM827_2013.pdf': 'nts105',
+  'NTS_105_RM686_2023_Modificatoria.pdf': 'nts105_rm686',
   'NTS_198_Control_Vectorial_2023.pdf': 'nts198',
   'NTS_211_Dengue_Clinico_2024.pdf': 'nts211',
-  'NTS_242_Cadena_de_Frio_2026.pdf': 'nts242'
+  'NTS_242_Cadena_de_Frio_2026.pdf': 'nts242',
+  'NTS_246_Inmunizaciones_2026_parte1.pdf': 'nts246',
+  'NTS_246_Inmunizaciones_2026_parte2.pdf': 'nts246_p2',
+  'NTS_221_Tuberculosis_RM894_2024.pdf': 'nts221',
+  'NTS_213_Anemia_RM251_2024.pdf': 'nts213',
+  'NTS_213_RM429_2024_Modificatoria.pdf': 'nts213_rm429',
+  'GT_006_INS_CETS_HTA_2026.pdf': 'gt006_hta',
+  'HEARTS_HTA_Riesgo_CV_2024_v1_1.pdf': 'hearts_hta',
+  'HEARTS_DM2_2024_v1_2.pdf': 'hearts_dm2',
+  'GPC_DM2_RM719_2015_MINSA.pdf': 'gpc_dm2_2015'
 };
+
 const OFFICIAL_PAGES_STOP_WORDS = new Set([
+  'de', 'en', 'el', 'la', 'lo', 'le', 'les', 'al', 'se', 'su', 'un', 'es', 'no', 'ni', 'ya',
   'para', 'sobre', 'segun', 'entre', 'desde', 'hasta', 'cuando', 'donde', 'como', 'cual',
   'que', 'del', 'las', 'los', 'una', 'uno', 'por', 'con', 'sin', 'sus', 'esta', 'este',
-  'salud', 'atencion', 'norma', 'serums', 'peru', 'establecimiento', 'establecimientos'
+  'salud', 'atencion', 'norma', 'serums', 'peru', 'establecimiento', 'establecimientos',
+  'nivel', 'primer', 'guia', 'tecnica', 'practica', 'clinica', 'ministerio', 'nacional',
+  'persona', 'personas', 'caso', 'casos', 'manejo', 'vigente', 'vigentes'
 ]);
+
+const CLINICAL_PAGE_SIGNAL = /\b(?:resumen de la gpc|recomendaci[oó]n (?:fuerte|condicional)|puntos? de buena pr[aá]ctica|flujograma|protocolo de tratamiento|criterios de referencia|esquema(?:s)? de vacunaci[oó]n|esquema para tuberculosis|disposiciones espec[ií]ficas|diagn[oó]stico y tratamiento|tabla\s*n?\s*[°º]?\s*\d+|meta\s*[:<]|paso\s*[1-6])\b/i;
+const BOILERPLATE_PAGE_SIGNAL = /\b(?:evidence to decision|tabla de resumen de la evidencia|summary of findings|b[uú]squeda de rs|amstar|riesgo de sesgo|rob\s*1|newcastle-ottawa|potenciales conflictos de inter[eé]s)\b/i;
+
 let officialPagesPromise;
 
 function normalizeSourceSearchText(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function tokenizeSearchText(value) {
+  return normalizeSourceSearchText(value).match(/[a-z0-9]{2,}/g) || [];
+}
+
+function buildPageEntry(sourceId, page, pageText) {
+  const normalized = normalizeSourceSearchText(pageText);
+  const tokens = normalized.match(/[a-z0-9]{2,}/g) || [];
+  const tokenFreq = new Map();
+  for (const token of tokens) {
+    tokenFreq.set(token, (tokenFreq.get(token) || 0) + 1);
+  }
+  const sectionMultiplier = BOILERPLATE_PAGE_SIGNAL.test(normalized)
+    ? 0.72
+    : (CLINICAL_PAGE_SIGNAL.test(normalized) ? 1.28 : 1);
+  return { sourceId, page, text: pageText, normalized, tokenFreq, sectionMultiplier };
+}
+
+export function parseOfficialSourcesText(text) {
+  const pages = [];
+  const documents = String(text || '').split(/(?=^# Fuente:)/m);
+  documents.forEach((document) => {
+    const filename = /^# Fuente:\s*(.+)$/m.exec(document)?.[1]?.trim();
+    const sourceId = OFFICIAL_DOCUMENTS[filename];
+    if (!sourceId) return;
+    const pageSections = document.split(/^## Página (\d+)\s*$/m);
+    for (let index = 1; index + 1 < pageSections.length; index += 2) {
+      const pageText = pageSections[index + 1].trim();
+      if (pageText && !pageText.startsWith('[Página sin texto reconocible]')) {
+        pages.push(buildPageEntry(sourceId, Number(pageSections[index]), pageText));
+      }
+    }
+  });
+  return pages;
 }
 
 async function loadOfficialDocumentPages() {
@@ -44,55 +97,154 @@ async function loadOfficialDocumentPages() {
     const base = String(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
     officialPagesPromise = fetch(`${base}normas/minsa_sources.txt`)
       .then((response) => (response.ok ? response.text() : ''))
-      .then((text) => {
-        const pages = [];
-        const documents = text.split(/(?=^# Fuente:)/m);
-        documents.forEach((document) => {
-          const filename = /^# Fuente:\s*(.+)$/m.exec(document)?.[1]?.trim();
-          const sourceId = OFFICIAL_DOCUMENTS[filename];
-          if (!sourceId) return;
-          const pageSections = document.split(/^## Página (\d+)\s*$/m);
-          for (let index = 1; index + 1 < pageSections.length; index += 2) {
-            const pageText = pageSections[index + 1].trim();
-            if (pageText && !pageText.startsWith('[Página sin texto reconocible]')) {
-              pages.push({ sourceId, page: Number(pageSections[index]), text: pageText });
-            }
-          }
-        });
-        return pages;
-      })
+      .then(parseOfficialSourcesText)
       .catch(() => []);
   }
   return officialPagesPromise;
 }
 
-// Solo se leen páginas de la norma que rige el tema. Antes se buscaba en todo el índice y bastaba una palabra
-// en común: una pregunta de HTA o de tuberculosis recibía páginas de la NTS de dengue (que nombra la diabetes
-// como comorbilidad y repite "tratamiento" y "2024"), se desviaba hacia el dengue y citaba esa norma.
-async function retrieveOfficialDocumentPages(query, topicDef) {
+function extractRelevantSnippet(pageText, queryTokens, maxChars = 1450) {
+  const clean = String(pageText || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxChars) return clean;
+  const norm = normalizeSourceSearchText(clean);
+  let bestPos = 0;
+  let bestCount = -1;
+  const step = 180;
+  for (let start = 0; start < clean.length; start += step) {
+    const end = Math.min(clean.length, start + maxChars);
+    const windowNorm = norm.slice(start, end);
+    let count = 0;
+    for (const [token, weight] of queryTokens) {
+      const re = new RegExp(`(?<![a-z0-9])${token}(?![a-z0-9])`);
+      if (re.test(windowNorm)) count += weight;
+    }
+    if (count > bestCount) {
+      bestCount = count;
+      bestPos = start;
+    }
+    if (end >= clean.length) break;
+  }
+  if (bestPos > 0) {
+    const prevSpace = clean.lastIndexOf(' ', bestPos);
+    if (prevSpace > 0 && bestPos - prevSpace < 40) bestPos = prevSpace + 1;
+  }
+  const slice = clean.slice(bestPos, bestPos + maxChars).trim();
+  return `${bestPos > 0 ? '…' : ''}${slice}${bestPos + maxChars < clean.length ? '…' : ''}`;
+}
+
+// Solo se leen páginas de las normas que rigen el tema (`topicDef.sourceIds`).
+// Las palabras del tema escrito por el usuario pesan más que las etiquetas generales del bloque,
+// se usa frecuencia inversa (IDF) para destacar términos clínicos específicos y se coincide por palabra completa.
+export function rankOfficialPagesFromPool(pages, query, topicDef, limit = 4) {
+  const expectedSources = new Set(topicDef?.sourceIds || []);
+  if (!expectedSources.size || !Array.isArray(pages) || !pages.length) return [];
+
+  const tokenWeights = new Map();
+  const addTokens = (text, weight) => {
+    for (const token of tokenizeSearchText(text)) {
+      if (OFFICIAL_PAGES_STOP_WORDS.has(token)) continue;
+      if (!tokenWeights.has(token) || tokenWeights.get(token) < weight) {
+        tokenWeights.set(token, weight);
+      }
+    }
+  };
+  addTokens(query, 3.0);
+  addTokens(`${topicDef?.topic || ''} ${topicDef?.label || ''}`, 1.0);
+
+  const selectedTokens = new Map([...tokenWeights.entries()].slice(0, 24));
+  if (selectedTokens.size === 0) return [];
+
+  const candidatePages = pages.filter((page) => expectedSources.has(page.sourceId));
+  if (!candidatePages.length) return [];
+
+  const docCount = candidatePages.length;
+  const docFreq = new Map();
+  for (const token of selectedTokens.keys()) {
+    let df = 0;
+    for (const page of candidatePages) {
+      if (page.tokenFreq.has(token)) df += 1;
+    }
+    if (df > 0) docFreq.set(token, df);
+  }
+
+  const scored = candidatePages
+    .map((page) => {
+      let score = 0;
+      let hits = 0;
+      let userHits = 0;
+      for (const [token, weight] of selectedTokens) {
+        const tf = page.tokenFreq.get(token);
+        if (!tf) continue;
+        const df = docFreq.get(token) || 1;
+        const idf = Math.log((docCount + 1) / (df + 1)) + 1;
+        score += weight * idf * (1 + Math.min(tf, 4) * 0.2);
+        hits += 1;
+        if (weight > 1.5) userHits += 1;
+      }
+      if (hits === 0) return null;
+      return {
+        sourceId: page.sourceId,
+        page: page.page,
+        text: page.text,
+        snippet: extractRelevantSnippet(page.text, selectedTokens),
+        hits,
+        userHits,
+        score: score * page.sectionMultiplier
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score || b.hits - a.hits || a.page - b.page);
+
+  if (!scored.length) return [];
+
+  // En temas con múltiples fuentes vigentes (p. ej. GT 006 + HEARTS HTA, o HEARTS DM2 + RM 719),
+  // evita que un PDF extenso desplace por completo a la vía clínica breve si esta también coincide.
+  const picked = [];
+  const pickedKeys = new Set();
+  const addPick = (item) => {
+    const key = `${item.sourceId}:${item.page}`;
+    if (!pickedKeys.has(key) && picked.length < limit) {
+      pickedKeys.add(key);
+      picked.push(item);
+    }
+  };
+
+  if (expectedSources.size > 1) {
+    const bestScore = scored[0].score;
+    const perSourceBest = new Map();
+    for (const item of scored) {
+      if (!perSourceBest.has(item.sourceId)) perSourceBest.set(item.sourceId, item);
+    }
+    const diverse = [...perSourceBest.values()]
+      .filter((item) => item.score >= bestScore * 0.35 || item.userHits >= 1)
+      .sort((a, b) => b.score - a.score);
+    for (const item of diverse) {
+      if (picked.length < Math.min(limit, 3)) addPick(item);
+    }
+  }
+
+  for (const item of scored) {
+    if (picked.length >= limit) break;
+    addPick(item);
+  }
+
+  return picked.map((page) => {
+    const source = REFERENCE_SOURCES.find((item) => item.id === page.sourceId);
+    return {
+      ...page,
+      title: source?.title || page.sourceId,
+      citation: source?.citation || page.sourceId,
+      url: source?.url || '',
+      pageUrl: source?.pageUrl || ''
+    };
+  });
+}
+
+async function retrieveOfficialDocumentPages(query, topicDef, limit = 4) {
   const expectedSources = new Set(topicDef?.sourceIds || []);
   if (!expectedSources.size) return [];
-  const queryTokens = [...new Set(normalizeSourceSearchText(`${query || ''} ${topicDef?.topic || ''} ${topicDef?.label || ''}`)
-    .match(/[a-z0-9]{4,}/g) || [])]
-    .filter((token) => !OFFICIAL_PAGES_STOP_WORDS.has(token))
-    .slice(0, 18);
-  if (queryTokens.length < 2) return [];
-
   const pages = await loadOfficialDocumentPages();
-  return pages
-    .filter((page) => expectedSources.has(page.sourceId))
-    .map((page) => {
-      const content = normalizeSourceSearchText(page.text);
-      const hits = queryTokens.reduce((count, token) => count + (content.includes(token) ? 1 : 0), 0);
-      return { ...page, hits };
-    })
-    .filter((page) => page.hits >= 1)
-    .sort((a, b) => b.hits - a.hits || a.page - b.page)
-    .slice(0, 4)
-    .map((page) => {
-      const source = REFERENCE_SOURCES.find((item) => item.id === page.sourceId);
-      return { ...page, citation: source?.citation || page.sourceId };
-    });
+  return rankOfficialPagesFromPool(pages, query, topicDef, limit);
 }
 
 // Configuración de IA en .env (ver .env.example). VITE_AI_BASE_URL + VITE_AI_API_KEY + VITE_AI_MODEL
@@ -100,7 +252,7 @@ async function retrieveOfficialDocumentPages(query, topicDef) {
 // VITE_GROQ_API_KEY, VITE_GEMINI_API_KEY y VITE_NVIDIA_API_KEY. Toda variable VITE_ queda dentro del
 // JavaScript público de la app. El usuario puede pegar otra clave en "⚙️ Claves"; si no hay ninguna,
 // se usa la función de servidor /.netlify/functions/ai-generate.
-const env = import.meta.env;
+const env = import.meta.env || {};
 const ENV_AI_KEY = (env.VITE_AI_API_KEY || '').trim();
 const ENV_AI_BASE_URL = (env.VITE_AI_BASE_URL || '').trim().replace(/\/+$/, '');
 const ENV_AI_MODEL = (env.VITE_AI_MODEL || '').trim();
@@ -158,7 +310,7 @@ function rescueTruncatedExplanation(text) {
   return `${partial.replace(/\\n/g, '\n').replace(/\\"/g, '"')}…`;
 }
 
-function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
+export function parseResilientAiJson(rawContent, defaultCategory = 'salud_publica') {
   if (!rawContent || typeof rawContent !== 'string') {
     throw new Error('La IA devolvió una respuesta vacía.');
   }
@@ -288,8 +440,8 @@ const NEGATION_WORDS = new Set(['no', 'sin', 'ni', 'nunca']);
 // Dos alternativas iguales, o una que repite entera otra y le suma un paso ("X" y "X y referir"), dejan dos claves
 // defendibles. No cuentan los términos cortos ("Observación" / "Observación familiar"), las que solo niegan a otra
 // ("Probabilístico" / "No probabilístico") ni las que cambian el orden ("DPT 3, pentavalente 2" / "DPT 2, pentavalente 3").
-// Con esta regla, de las 500 preguntas oficiales del banco solo 2 quedarían marcadas.
-function hasOverlappingOptions(options) {
+// Con esta regla, de las 500 preguntas oficiales del banco solo 2 quedarían marcadas (falsos positivos documentados).
+export function hasOverlappingOptions(options) {
   const tokens = OPTION_LETTERS.map((letter) => optionTokens(options[letter]));
   const sets = tokens.map((list) => new Set(list));
   return tokens.some((own, i) => own.length > 0 && tokens.some((other, j) => {
@@ -302,31 +454,39 @@ function hasOverlappingOptions(options) {
   }));
 }
 
-// Letra de una línea "- Opción X: …" del bloque "DESCARTE DE DISTRACTORES"
+export function optionsLeakRationale(options) {
+  return OPTION_LETTERS.some((letter) => /\b(?:incorrect[oa]|correct[oa]|falsa)\s+porque\b/i.test(options[letter] || ''));
+}
+
+// Letra de una línea "- Opción X: …" o "- Alternativa X: …" del bloque "DESCARTE DE DISTRACTORES"
 function discardLineLetter(line) {
-  return /^[ \t]*[-•*]?[ \t]*\**[ \t]*Opci[oó]n[ \t]+([A-D])\b/i.exec(line)?.[1]?.toUpperCase();
+  return /^[ \t]*[-•*]?[ \t]*\**[ \t]*(?:Opci[oó]n|Alternativa)[ \t]+([A-D])\b/i.exec(line)?.[1]?.toUpperCase();
 }
 
 function splitDiscardSection(explanation) {
-  const lines = explanation.split('\n');
+  const lines = String(explanation || '').split('\n');
   return { lines, start: lines.findIndex((line) => /DESCARTE[ \t]+DE[ \t]+DISTRACTORES/i.test(line)) };
 }
 
-// Si la explicación descarta la letra de la clave (sin comentar las cuatro), clave y explicación no cuadran
-function explanationDiscardsAnswer({ explanation, correctAnswer }) {
-  const { lines, start } = splitDiscardSection(explanation);
+// Si la explicación descarta la letra de la clave (sin comentar las cuatro) o declara otra letra como clave,
+// clave y explicación no cuadran.
+export function explanationDiscardsAnswer({ explanation, correctAnswer }) {
+  const text = String(explanation || '');
+  const explicitKeyClaim = /\b(?:la\s+(?:opci[oó]n|alternativa|respuesta)\s+correcta\s+es|la\s+clave\s+es)\s*(?:la\s+)?(?:opci[oó]n\s+|alternativa\s+)?([A-D])\b/i.exec(text)?.[1]?.toUpperCase();
+  if (explicitKeyClaim && explicitKeyClaim !== correctAnswer) return true;
+  const { lines, start } = splitDiscardSection(text);
   if (start === -1) return false;
   const discarded = new Set(lines.slice(start + 1).map(discardLineLetter).filter(Boolean));
   return discarded.has(correctAnswer) && discarded.size < 4;
 }
 
-// Menciones explícitas de una alternativa: "Opción B", "Opciones B y C", "alternativa D", "la clave es A"
-const LETTER_MENTION = /\b([Oo]pci[oó]n(?:es)?|[Aa]lternativas?|[Ll]etras?|[Cc]lave(?:\s+es)?|[Rr]espuesta(?:\s+correcta)?(?:\s+es)?)(\s*:?\s*)([A-D](?:\s*(?:,|y|o)\s*[A-D])*)(?![\p{L}\p{N}])/gu;
-// Cualquier otra letra suelta ("la C", "(B)", "A)", "hepatitis B"): ante la duda, la clave no se mueve
-const LOOSE_LETTER = /(?:^|[^\p{L}\p{N}-])(?:[BCD]|(?:la|el|las|los|y|o)\s+A|\(A|A\))(?![\p{L}\p{N}-])/mu;
+// Menciones explícitas de una alternativa: "Opción B", "Opción correcta A", "Opciones B y C", "alternativa D", "la clave es A"
+const LETTER_MENTION = /\b([Oo]pci[oó]n(?:es)?(?:\s+correcta)?(?:\s+es)?|[Aa]lternativas?(?:\s+correcta)?(?:\s+es)?|[Ll]etras?|[Cc]lave(?:\s+es)?|[Rr]espuesta(?:\s+correcta)?(?:\s+es)?)(\s*:?\s*)([A-D](?:\s*(?:,|y|o)\s*[A-D])*)(?![\p{L}\p{N}])/gu;
+// Cualquier otra letra suelta ("la C", "es A", "(B)", "A)", "hepatitis B"): ante la duda, la clave no se mueve
+const LOOSE_LETTER = /(?:^|[^\p{L}\p{N}-])(?:[BCD]|(?:la|el|las|los|es|y|o|de|entre|como)\s+A|\(A|A\)|A[.,;:])(?![\p{L}\p{N}-])/mu;
 
 function relabelLetters(text, swap) {
-  return text.replace(LETTER_MENTION, (match, word, gap, list) => word + gap + list.replace(/[A-D]/g, swap));
+  return String(text || '').replace(LETTER_MENTION, (match, word, gap, list) => word + gap + list.replace(/[A-D]/g, swap));
 }
 
 // Tras el cambio de letra, los descartes vuelven a listarse de la A a la D
@@ -345,13 +505,15 @@ function sortDiscardLines(explanation) {
 // le hacía copiar la clave en dos alternativas. Por eso la clave se intercambia aquí con una letra al azar y se
 // corrigen las menciones "Opción X". Si el texto nombra letras de otra forma, o una alternativa depende de su
 // posición ("todas las anteriores"), la pregunta queda como vino.
-function moveAnswerToRandomLetter(question) {
+export function moveAnswerToRandomLetter(question, targetLetter = null) {
   const from = question.correctAnswer;
-  const to = OPTION_LETTERS[Math.floor(Math.random() * OPTION_LETTERS.length)];
+  const to = targetLetter && OPTION_LETTERS.includes(targetLetter)
+    ? targetLetter
+    : OPTION_LETTERS[Math.floor(Math.random() * OPTION_LETTERS.length)];
   if (from === to) return question;
   const texts = [question.explanation, question.pearl, question.whyThisQuestion];
   const positional = OPTION_LETTERS.some((letter) => /anteriores|todas las opciones|ninguna de las/i.test(question.options[letter]));
-  if (positional || texts.some((text) => LOOSE_LETTER.test(text.replace(LETTER_MENTION, '')))) return question;
+  if (positional || texts.some((text) => LOOSE_LETTER.test(String(text || '').replace(LETTER_MENTION, '')))) return question;
   const swap = (letter) => (letter === from ? to : letter === to ? from : letter);
   return {
     ...question,
@@ -361,6 +523,32 @@ function moveAnswerToRandomLetter(question) {
     pearl: relabelLetters(question.pearl, swap),
     whyThisQuestion: relabelLetters(question.whyThisQuestion, swap)
   };
+}
+
+// Valida que la explicación no fabrique citas MINSA/INS sin extractos ni recomiende esquemas derogados como vigentes.
+export function explanationHasCitationIssue({ explanation, pearl }, recoveredPages = [], normTopic = null) {
+  const combined = `${explanation || ''}\n${pearl || ''}`;
+  if (!combined.trim()) return false;
+
+  const hasRecovered = Array.isArray(recoveredPages) && recoveredPages.length > 0;
+  if (!hasRecovered) {
+    const fabricatedFormalNorm = /\b(?:NTS\s*(?:N\s*[.]?\s*[°º]?\s*)?\d+|R\.?\s*M\.?\s*(?:N\s*[.]?\s*[°º]?\s*)?\d+\s*-\s*\d{4}|R\.?\s*D\.?\s*(?:N\s*[.]?\s*[°º]?\s*)?\d+\s*-\s*\d{4}|Gu[ií]a\s+T[eé]cnica\s*(?:N\s*[.]?\s*[°º]?\s*)?\d+|D\.?\s*S\.?\s*(?:N\s*[.]?\s*[°º]?\s*)?\d+\s*-\s*\d{4})\b/i;
+    if (fabricatedFormalNorm.test(combined)) return true;
+  }
+
+  if (normTopic?.id === 'inmunizaciones') {
+    const citesNts196 = /\bNTS\s*(?:N\s*[.]?\s*[°º]?\s*)?196\b/i.test(combined);
+    const notesHistorical = /\b(?:reemplaz|derog|anterior|hist[oó]ric|dej[oó]\s+sin\s+efecto|actualiz)\b/i.test(combined);
+    if (citesNts196 && !notesHistorical) return true;
+  }
+
+  if (normTopic?.id === 'tuberculosis') {
+    const citesObsoleteTb = /\b(?:4\s*\(?H3R3\)?|4H3R3|segunda\s+fase\s+(?:tri|bi)semanal|3\s+veces\s+por\s+semana\s+en\s+(?:la\s+)?segunda\s+fase)\b/i.test(combined);
+    const notesHistorical = /\b(?:anterior|desfasad|reemplaz|antes|ya\s+no|no\s+se\s+usa|no\s+es\s+trisemanal|no\s+bisemanal)\b/i.test(combined);
+    if (citesObsoleteTb && !notesHistorical) return true;
+  }
+
+  return false;
 }
 
 const GENERATION_RETRY = {
@@ -373,8 +561,12 @@ const GENERATION_RETRY = {
     error: 'La IA repitió alternativas casi iguales. Vuelve a generar la pregunta.'
   },
   letters: {
-    note: '\nIMPORTANTE: en el intento anterior "explanation" descartaba como incorrecta la letra de "correctAnswer". Usa las mismas letras en "options", "correctAnswer" y "explanation".',
+    note: '\nIMPORTANTE: en el intento anterior "explanation" descartaba o contradecía la letra de "correctAnswer". Usa las mismas letras en "options", "correctAnswer" y "explanation".',
     error: 'La IA dio una explicación que no coincide con su clave. Vuelve a generar la pregunta.'
+  },
+  citations: {
+    note: '\nIMPORTANTE: en el intento anterior citaste una norma no entregada en el contexto o un esquema derogado (como NTS 196 o 4H3R3). Cita ÚNICAMENTE los documentos y páginas PDF entregados; si no recibiste extractos, fundamenta con base clínica sin inventar NTS ni RM.',
+    error: 'La IA citó una norma no respaldada o desactualizada. Vuelve a generarla.'
   }
 };
 
@@ -620,26 +812,67 @@ function fillCareer(template, career) {
     .replaceAll('{{FOCUS}}', career.focus);
 }
 
-export async function generateSingleQuestion({
+function groupRecoveredSources(recoveredPages) {
+  const byId = new Map();
+  for (const page of recoveredPages) {
+    if (!byId.has(page.sourceId)) {
+      byId.set(page.sourceId, {
+        sourceId: page.sourceId,
+        title: page.title,
+        citation: page.citation,
+        url: page.url,
+        pageUrl: page.pageUrl,
+        pages: []
+      });
+    }
+    const entry = byId.get(page.sourceId);
+    if (!entry.pages.includes(page.page)) entry.pages.push(page.page);
+  }
+  return [...byId.values()].map((entry) => ({
+    ...entry,
+    pages: [...entry.pages].sort((a, b) => a - b)
+  }));
+}
+
+function formatRetrievedCitations(groupedSources) {
+  return groupedSources
+    .map((entry) => {
+      const label = entry.pages.length === 1
+        ? `pág. PDF ${entry.pages[0]}`
+        : `págs. PDF ${entry.pages.join(', ')}`;
+      return `${entry.citation} (${label})`;
+    })
+    .join('; ');
+}
+
+const MAX_PROMPT_USER_CHARS = 15200;
+
+function formatRecoveredSnippets(recoveredPages, maxSnippetChars = 1450) {
+  return recoveredPages
+    .map((page) => {
+      const snippet = page.snippet.length > maxSnippetChars
+        ? `${page.snippet.slice(0, maxSnippetChars - 1).trim()}…`
+        : page.snippet;
+      return `- ${page.citation}, página PDF ${page.page}: ${snippet}`;
+    })
+    .join('\n');
+}
+
+export function buildGenerationPromptBundle({
   category = 'all',
   difficulty = 'standard',
   topic = '',
-  apiKey = getStoredAiKey(),
   careerId = 'medicina',
-  signal
+  pagesPool = null
 }) {
   const career = CAREERS[careerId] || CAREERS.medicina;
   const isMedicine = career.id === 'medicina';
   const cleanTopic = sanitizeInput(topic || '', { maxLength: 120 });
 
-  // Norma del tema: la que corresponde a lo escrito o, sin tema, una de las más preguntadas en 2026
-  let normTopic = null;
-  if (isMedicine) {
-    if (cleanTopic) {
-      normTopic = findNormTopic(cleanTopic);
-    } else if (Math.random() < TREND_TOPIC_SHARE) {
-      normTopic = pickTrendingTopic(category);
-    }
+  // Norma del tema: aplica a todas las carreras cuando coincide con una NTS/GPC MINSA o INS indexada
+  let normTopic = cleanTopic ? findNormTopic(cleanTopic) : null;
+  if (!cleanTopic && !normTopic && isMedicine && Math.random() < TREND_TOPIC_SHARE) {
+    normTopic = pickTrendingTopic(category);
   }
 
   let promptTopic = '';
@@ -657,11 +890,14 @@ export async function generateSingleQuestion({
   } else if (!isMedicine && career.topics.length > 0) {
     const randomTopic = career.topics[Math.floor(Math.random() * career.topics.length)];
     promptTopic = `centrado en un tema de alto rendimiento para ${career.name}: "${randomTopic.topic}"`;
+    caseTopic = randomTopic.topic;
+    normTopic = findNormTopic(randomTopic.topic);
   } else {
     // Seleccionar semilla aleatoria para garantizar maxima variedad tematica entre generaciones consecutivas
     const randomSeed = TEMARIO_TOPIC_SEEDS[Math.floor(Math.random() * TEMARIO_TOPIC_SEEDS.length)];
     promptTopic = `centrado en una situación clínica o normativa de alto rendimiento: "${randomSeed}"`;
     caseTopic = randomSeed;
+    normTopic = findNormTopic(randomSeed);
   }
 
   const randomLocation = pickCaseLocation(caseTopic);
@@ -669,32 +905,78 @@ export async function generateSingleQuestion({
 
   const difficultyDesc = AI_PROMPTS.difficultyDescriptions[difficulty] || difficulty;
   const baseSystemPrompt = isMedicine ? AI_PROMPTS.systemPrompt : fillCareer(AI_PROMPTS.careerSystemPrompt, career);
-  const systemPrompt = `${baseSystemPrompt}\n\nPOLÍTICA DE CITAS: usa solo las fuentes oficiales que se entreguen en el contexto de esta pregunta. Si no se proporciona una fuente concreta, deja "references" como cadena vacía. Nunca inventes números de norma, artículos, numerales, páginas, fechas ni enlaces.`;
+  const systemPrompt = `${baseSystemPrompt}\n\nPOLÍTICA DE CITAS Y COHERENCIA CLÍNICA:\n- Usa solo las fuentes oficiales y extractos entregados en el contexto de esta pregunta. Si no se entrega fuente para el tema, deja "references" como cadena vacía y no atribuyas recomendaciones al MINSA o al INS.\n- Nunca inventes números de norma, artículos, numerales, páginas, fechas, enlaces ni ventajas clínicas por altitud o geografía sin respaldo expreso del texto recuperado.\n- Nunca propongas ajustar o aumentar un fármaco (por ejemplo metformina o insulina) si el enunciado no indica que el paciente lo utiliza o cumple la indicación explícita; no conviertas una derivación indicada por la norma en distractor sin datos que la descarten.`;
+
   const examName = isMedicine
-    ? 'pregunta clínica oficial de alta dificultad para el Examen Nacional SERUMS de Medicina del Perú 2026-II'
+    ? 'pregunta clínica oficial de alta dificultad para el Examen SERUMS de Medicina del Perú'
     : `pregunta de alta dificultad para la Evaluación SERUMS de ${career.name} del Perú, dirigida a un(a) ${career.role}`;
-  const normContext = buildNormContext(normTopic);
-  const recoveredPages = isMedicine
-    ? await retrieveOfficialDocumentPages(cleanTopic || normTopic?.topic || '', normTopic)
+
+  const normContext = buildNormContext(normTopic, { includeExamples: isMedicine });
+  const retrievalQuery = cleanTopic || caseTopic || normTopic?.topic || '';
+  const recoveredPages = Array.isArray(pagesPool) && normTopic
+    ? rankOfficialPagesFromPool(pagesPool, retrievalQuery, normTopic, 4)
     : [];
-  const recoveredDocumentContext = recoveredPages.length
-    ? `\n\nEXTRACTOS DE DOCUMENTOS OFICIALES MINSA (recuperados por tema; pueden tener errores de OCR, así que omite cualquier dato que no sea legible con claridad):\n${recoveredPages.map((page) => `- ${page.citation}, página PDF ${page.page}: ${page.text.replace(/\s+/g, ' ').slice(0, 1450)}`).join('\n')}\nCita únicamente los documentos y páginas listados aquí; no inventes numerales ni atribuyas a estas páginas información que no aparece en el extracto. En "references" indica la norma y su página PDF cuando el extracto respalde la respuesta.\n`
-    : '';
-  const vaccineCoverageNote = normTopic?.id === 'inmunizaciones' && !recoveredPages.some((page) => page.sourceId === 'nts246')
-    ? '\nCOBERTURA DOCUMENTAL: la NTS 246-MINSA/DGIESP-2026 es la norma vigente; su texto íntegro aún no está en este índice. La NTS 196 y sus preguntas antiguas fueron reemplazadas por la RM 561-2026-MINSA. No formules edades, dosis, intervalos, calendarios ni contraindicaciones del esquema actual sin un extracto recuperado de la NTS 246. Si los extractos recuperados son de la NTS 242, limita la tarjeta a cadena de frío y cita solo esa página.\n'
-    : '';
-  const citationInstruction = `${normContext ? `\n\n${normContext}\n` : ''}${recoveredDocumentContext}${normContext || recoveredPages.length
-    ? 'Usa solo las citas autorizadas y recuperadas. No inventes artículos, numerales, páginas, fechas ni enlaces.\n'
-    : 'No se recuperó una fuente normativa para este tema: no inventes referencias ni números de NTS; devuelve "references" vacío.\n'}${vaccineCoverageNote}`;
-  const userPrompt = `Formula 1 ${examName}.
+
+  const composeUserPrompt = (pages, snippetChars = 1450) => {
+    const recoveredDocumentContext = pages.length
+      ? `\n\nEXTRACTOS DE DOCUMENTOS OFICIALES MINSA / INS (recuperados por tema; si un dato o símbolo numérico fuera ilegible por OCR, omítelo):\n${formatRecoveredSnippets(pages, snippetChars)}\nCita únicamente los documentos y páginas listados aquí; no inventes numerales ni atribuyas a estas páginas información que no aparece en el extracto. En "references" indica la norma y su página PDF cuando el extracto respalde la respuesta.\n`
+      : '';
+    const citationInstruction = `${normContext ? `\n\n${normContext}\n` : ''}${recoveredDocumentContext}${pages.length
+      ? 'Usa solo las citas recuperadas y los datos verificados. No inventes artículos, numerales, páginas, fechas ni enlaces.\n'
+      : 'No se recuperaron extractos PDF en el índice local para este tema: no inventes referencias ni números de NTS; devuelve "references" vacío ("").\n'}`;
+
+    return `Formula 1 ${examName}.
 ${locationInstruction}
 ${promptTopic}
 (Nivel de complejidad: ${difficulty} - ${difficultyDesc}).${citationInstruction}
-REGLA CRÍTICA: "explanation" es obligatorio: justificación de la clave y una línea de descarte por cada distractor, respetando la extensión máxima (la respuesta completa debe caber en 900 tokens). Las alternativas solo nombran la conducta, el diagnóstico o el método, sin justificarlos. No atribuyas afirmaciones clínicas o normativas a una fuente que no se te haya entregado.
-Las cuatro alternativas son distintas entre sí y solo una es la clave. En "explanation" nombra cada distractor como "Opción X", con la misma letra que tiene en "options".
+REGLA CRÍTICA: "explanation" es obligatorio: justificación de la clave y una línea de descarte por cada distractor, respetando la extensión máxima (la respuesta completa debe caber en 900 tokens). Las alternativas solo nombran la conducta, el diagnóstico o el método, sin justificarlos ni explicar por qué son correctas o incorrectas. No atribuyas afirmaciones clínicas o normativas a una fuente que no se te haya entregado.
+Las cuatro alternativas son distintas entre sí, excluyentes y solo una es defendible. En "explanation" nombra cada distractor como "Opción X", con la misma letra que tiene en "options".
 Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, options (A, B, C, D), correctAnswer, explanation, pearl, references, whyThisQuestion, category.`;
+  };
 
-  const defaultCategory = (category !== 'all' ? category : 'salud_publica');
+  let userPrompt = composeUserPrompt(recoveredPages, 1450);
+  if (userPrompt.length > MAX_PROMPT_USER_CHARS && recoveredPages.length) {
+    userPrompt = composeUserPrompt(recoveredPages, 950);
+  }
+  if (userPrompt.length > MAX_PROMPT_USER_CHARS && recoveredPages.length) {
+    userPrompt = composeUserPrompt(recoveredPages, 650);
+  }
+
+  return {
+    career,
+    isMedicine,
+    normTopic,
+    retrievalQuery,
+    recoveredPages,
+    systemPrompt,
+    userPrompt,
+    defaultCategory: (category !== 'all' ? category : (normTopic?.category || 'salud_publica')),
+    composeUserPrompt
+  };
+}
+
+export async function generateSingleQuestion({
+  category = 'all',
+  difficulty = 'standard',
+  topic = '',
+  apiKey = getStoredAiKey(),
+  careerId = 'medicina',
+  signal
+}) {
+  const bundle = buildGenerationPromptBundle({ category, difficulty, topic, careerId });
+  const { career, normTopic, retrievalQuery, systemPrompt, defaultCategory, composeUserPrompt } = bundle;
+
+  const recoveredPages = normTopic
+    ? await retrieveOfficialDocumentPages(retrievalQuery, normTopic, 4)
+    : [];
+  let userPrompt = composeUserPrompt(recoveredPages, 1450);
+  if (userPrompt.length > MAX_PROMPT_USER_CHARS && recoveredPages.length) {
+    userPrompt = composeUserPrompt(recoveredPages, 950);
+  }
+  if (userPrompt.length > MAX_PROMPT_USER_CHARS && recoveredPages.length) {
+    userPrompt = composeUserPrompt(recoveredPages, 650);
+  }
+
   const ask = (extra = '') => requestCompletion({ systemPrompt, userPrompt: userPrompt + extra, apiKey, maxTokens: 2000, json: true, signal });
   // Devuelve la pregunta, o el motivo por el que no sirve
   const readQuestion = (raw) => {
@@ -704,13 +986,14 @@ Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, opt
     } catch {
       return { problem: 'incomplete' };
     }
-    if (!result.explanation) return { problem: 'incomplete' };
+    if (!result.explanation || optionsLeakRationale(result.options)) return { problem: 'incomplete' };
     if (hasOverlappingOptions(result.options)) return { problem: 'repeated' };
     if (explanationDiscardsAnswer(result)) return { problem: 'letters' };
+    if (explanationHasCitationIssue(result, recoveredPages, normTopic)) return { problem: 'citations' };
     return { result };
   };
-  // A veces el modelo omite "explanation", repite una alternativa o descarta su propia clave. Se pide una sola vez
-  // más, diciéndole qué falló; si vuelve a fallar se avisa, en vez de mostrar una pregunta con dos claves posibles.
+  // A veces el modelo omite "explanation", repite una alternativa, descarta su clave o inventa citas. Se pide una
+  // sola vez más, diciéndole qué falló; si vuelve a fallar se avisa, en vez de mostrar una pregunta defectuosa.
   let attempt = readQuestion(await ask());
   if (!attempt.result) {
     attempt = readQuestion(await ask(GENERATION_RETRY[attempt.problem].note));
@@ -719,10 +1002,9 @@ Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, opt
     throw new Error(GENERATION_RETRY[attempt.problem].error);
   }
   const parsed = moveAnswerToRandomLetter(attempt.result);
-  const retrievedCitations = [...new Set(recoveredPages.map((page) => `${page.citation}, página PDF ${page.page}`))];
-  const referenceSourceIds = [...new Set(recoveredPages.length
-    ? recoveredPages.map((page) => page.sourceId)
-    : (normTopic?.id === 'inmunizaciones' ? [] : (normTopic?.sourceIds || [])))];
+  const retrievedSources = groupRecoveredSources(recoveredPages);
+  const retrievedCitations = formatRetrievedCitations(retrievedSources);
+  const referenceSourceIds = retrievedSources.map((item) => item.sourceId);
 
   return {
     id: `ai-gen-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -738,15 +1020,28 @@ Genera DIRECTAMENTE el JSON completo con las claves en este orden: question, opt
     pearl: parsed.pearl,
     explanation: parsed.explanation,
     whyThisQuestion: parsed.whyThisQuestion,
-    references: retrievedCitations.join('; ') || (normTopic?.id !== 'inmunizaciones' && normTopic?.sourceIds?.length ? normTopic.norma : ''),
-    referenceSourceIds
+    references: retrievedCitations,
+    referenceSourceIds,
+    retrievedSources
   };
 }
 
-// Explica una pregunta oficial (cuya clave ya se conoce) con IA.
+// Explica una pregunta oficial (cuya clave ya se conoce) con IA, apoyándose en extractos locales si el tema está indexado.
 export async function explainOfficialQuestion({ question, careerId = 'medicina', apiKey = getStoredAiKey() }) {
   const career = CAREERS[careerId] || CAREERS.medicina;
   const options = question.options || {};
+  const queryContext = `${question.question || ''} ${options[question.correctAnswer] || ''}`.trim();
+  const normTopic = findNormTopic(queryContext);
+  const recoveredPages = normTopic
+    ? await retrieveOfficialDocumentPages(queryContext, normTopic, 3)
+    : [];
+  const normHint = normTopic && recoveredPages.length
+    ? `\n\nNorma aplicable al tema: ${normTopic.norma}.`
+    : '';
+  const docHint = recoveredPages.length
+    ? `\n\nExtractos oficiales MINSA / INS recuperados (cítalos solo si aplican al caso; no inventes citas ni páginas):\n${formatRecoveredSnippets(recoveredPages, 750)}`
+    : '\n\nNo se recuperaron extractos PDF en el índice local para esta pregunta: fundamenta con base clínica y no inventes números de NTS, RM ni páginas.';
+
   const userPrompt = `Pregunta del examen oficial SERUMS ${question.year || ''}:
 ${question.question}
 
@@ -755,7 +1050,7 @@ B) ${options.B || ''}
 C) ${options.C || ''}
 D) ${options.D || ''}
 
-Clave oficial del MINSA: ${question.correctAnswer}) ${options[question.correctAnswer] || ''}
+Clave oficial del MINSA: ${question.correctAnswer}) ${options[question.correctAnswer] || ''}${normHint}${docHint}
 Explica la respuesta siguiendo exactamente el formato indicado.`;
 
   const text = await requestCompletion({
@@ -769,7 +1064,14 @@ Explica la respuesta siguiendo exactamente el formato indicado.`;
 
   const clean = text.replace(/\*\*/g, '').trim();
   if (!clean) throw new Error('La IA devolvió una respuesta vacía. Intenta nuevamente.');
-  return clean;
+
+  const retrievedSources = groupRecoveredSources(recoveredPages);
+  return {
+    text: clean,
+    references: formatRetrievedCitations(retrievedSources),
+    referenceSourceIds: retrievedSources.map((item) => item.sourceId),
+    retrievedSources
+  };
 }
 
 // Generar mini reto con estricta proteccion de creditos y tasa de peticiones (maximo 2 preguntas)
@@ -789,7 +1091,7 @@ export async function generateExamBatch({
     if (onProgress) {
       onProgress(i + 1, clampedTotal);
     }
-    
+
     const question = await generateSingleQuestion({
       category,
       difficulty,

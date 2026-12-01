@@ -4,8 +4,11 @@ import {
   Layers, BookOpen, ExternalLink, Trash2, LoaderCircle
 } from 'lucide-react';
 import { CATEGORIES, EXAM_YEARS } from '../../data/categories';
+import { ALL_TOPIC_SUGGESTIONS } from '../../data/normasClave';
 import { getReferenceSources } from '../../data/referenceSources';
-import { generateSingleQuestion } from '../../services/aiService';
+import { generateSingleQuestion, getAiActivity, subscribeAiActivity } from '../../services/aiService';
+import { useCareer } from '../../context/CareerContext';
+import { ExplanationContent } from '../Common/ExplanationContent';
 
 const TRIVIAL_EXPLANATION = /^La respuesta correcta es la opción [A-D]\b/;
 const EMPTY_STATS = { easy: 0, medium: 0, hard: 0 };
@@ -26,6 +29,8 @@ function readAiFlashcards() {
 }
 
 export function Flashcards({ questions, selectedYear, onSelectYear }) {
+  const career = useCareer();
+  const isMedicine = career.id === 'medicina';
   const [deckMode, setDeckMode] = useState('official');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -38,6 +43,20 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState('');
 
+  const [aiActivity, setAiActivity] = useState(getAiActivity);
+  useEffect(() => subscribeAiActivity(setAiActivity), []);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    if (aiActivity.nextSlotAt <= Date.now()) return undefined;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= aiActivity.nextSlotAt) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [aiActivity.nextSlotAt]);
+  const cooldownLeft = aiActivity.inFlight ? 0 : Math.max(0, Math.ceil((aiActivity.nextSlotAt - now) / 1000));
+
   useEffect(() => {
     try {
       localStorage.setItem(AI_FLASHCARDS_KEY, JSON.stringify(aiCards.slice(-100)));
@@ -46,7 +65,11 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
     }
   }, [aiCards]);
 
-  const activeQuestions = deckMode === 'official' ? questions : aiCards;
+  const careerAiCards = useMemo(
+    () => aiCards.filter((card) => (card.career || 'medicina') === career.id),
+    [aiCards, career.id]
+  );
+  const activeQuestions = deckMode === 'official' ? questions : careerAiCards;
   const categoryCounts = useMemo(() => {
     const counts = { all: activeQuestions.length };
     activeQuestions.forEach((question) => {
@@ -129,7 +152,8 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
       const generated = await generateSingleQuestion({
         category: selectedCategory,
         difficulty: 'standard',
-        topic: aiTopic.trim()
+        topic: aiTopic.trim(),
+        careerId: career.id
       });
       const nextCard = {
         ...generated,
@@ -137,8 +161,8 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
         id: generated.id || `ai-gen-${Date.now()}`
       };
       const nextIndex = selectedCategory === 'all'
-        ? aiCards.length
-        : aiCards.filter((card) => card.category === selectedCategory).length;
+        ? careerAiCards.length
+        : careerAiCards.filter((card) => card.category === selectedCategory).length;
       setDeckMode('ai');
       setAiCards((previous) => [...previous, nextCard].slice(-100));
       setShuffledSeed(0);
@@ -152,6 +176,8 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
       setIsGenerating(false);
     }
   };
+
+  const currentQ = deck[currentIndex];
 
   const handleDeleteCurrentCard = () => {
     if (!currentQ || deckMode !== 'ai') return;
@@ -186,9 +212,9 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFlipped, isFinished, handleNext, handlePrev, handleRate]);
 
-  const currentQ = deck[currentIndex];
   const totalRated = masteryStats.easy + masteryStats.medium + masteryStats.hard;
   const progressPct = deck.length > 0 ? Math.round(((currentIndex + 1) / deck.length) * 100) : 0;
+  const topicSuggestions = isMedicine ? ALL_TOPIC_SUGGESTIONS : career.topics;
 
   const filters = deckMode === 'official' ? (
     <div className="tutor-filter-bar flash-filter-bar">
@@ -242,14 +268,21 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
           id="flash-ai-topic"
           type="text"
           className="filter-input"
+          list="flash-ai-suggestions"
           value={aiTopic}
           onChange={(event) => setAiTopic(event.target.value)}
           maxLength={120}
-          placeholder="Opcional. Ej. manejo inicial de preeclampsia"
+          placeholder="Opcional. Ej. hipertensión arterial o diabetes tipo 2"
+          disabled={isGenerating}
         />
+        <datalist id="flash-ai-suggestions">
+          {topicSuggestions.map((item, idx) => (
+            <option key={idx} value={item.topic}>{item.label}</option>
+          ))}
+        </datalist>
         <button type="submit" className="btn-primary filter-submit" disabled={isGenerating}>
           {isGenerating ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
-          <span>{isGenerating ? 'Generando…' : 'Crear tarjeta'}</span>
+          <span>{isGenerating ? (cooldownLeft > 0 ? `En ${cooldownLeft}s…` : 'Generando…') : 'Crear tarjeta'}</span>
         </button>
       </div>
       <div className="filter-row" role="radiogroup" aria-label="Área de la tarjeta">
@@ -264,6 +297,7 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
               aria-checked={isSelected}
               className={`chip ${isSelected ? 'is-active' : ''}`}
               onClick={() => handleCategoryChange(category.id)}
+              disabled={isGenerating}
             >
               {category.shortName}<span className="chip-count">{categoryCounts[category.id] || 0}</span>
             </button>
@@ -297,7 +331,7 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
           className={deckMode === 'ai' ? 'is-active' : ''}
           onClick={() => handleModeChange('ai')}
         >
-          <Sparkles size={16} /><span>Generadas por IA</span><small>{aiCards.length}</small>
+          <Sparkles size={16} /><span>Generadas por IA</span><small>{careerAiCards.length}</small>
         </button>
       </div>
     </header>
@@ -312,7 +346,7 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
           <span className="flash-empty-icon">{deckMode === 'ai' ? <Sparkles size={22} /> : <Layers size={22} />}</span>
           <h2>{deckMode === 'ai' ? 'Tu mazo de IA empieza aquí' : 'No hay tarjetas en este mazo'}</h2>
           <p>{deckMode === 'ai'
-            ? 'Elige un área, escribe un tema y crea una pregunta con clave, explicación y referencias disponibles.'
+            ? 'Elige un área, escribe un tema y crea una pregunta con clave, explicación y referencias oficiales verificadas.'
             : 'Prueba otro examen o área para encontrar tarjetas del banco oficial.'}</p>
           {deckMode === 'official' && selectedCategory !== 'all' && (
             <button type="button" className="btn-secondary" onClick={() => handleCategoryChange('all')}>Ver todas las áreas</button>
@@ -330,6 +364,7 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
     : '';
   const pearl = currentQ.pearl && currentQ.pearl !== explanation ? currentQ.pearl : '';
   const referenceSources = getReferenceSources(currentQ.references, currentQ.referenceSourceIds);
+  const retrievedBySource = new Map((currentQ.retrievedSources || []).map((item) => [item.sourceId, item.pages || []]));
   const officialExamCitation = isOfficial
     ? `${currentQ.examType || `Examen oficial SERUMS ${currentQ.year}`} · pregunta ${currentQ.number || currentIndex + 1}${currentQ.page ? ` · página PDF ${currentQ.page}` : ''}`
     : '';
@@ -424,7 +459,7 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
                   {explanation && (
                     <div className="flashcard-explanation">
                       <div className="flashcard-detail-heading"><BookOpen size={15} /><span>Fundamento</span></div>
-                      <p>{explanation}</p>
+                      <ExplanationContent text={explanation} />
                     </div>
                   )}
                   {pearl && (
@@ -434,7 +469,7 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
                     </div>
                   )}
                   <section className="flashcard-citations" aria-label="Fuentes de la tarjeta">
-                    <div className="flashcard-citations-heading"><BookOpen size={15} /><span>{isOfficial ? 'Fuente del banco oficial' : 'Referencias oficiales'}</span></div>
+                    <div className="flashcard-citations-heading"><BookOpen size={15} /><span>{isOfficial ? 'Fuente del banco oficial' : (referenceSources.length ? 'Referencias oficiales' : 'Cita pendiente de verificar')}</span></div>
                     {isOfficial && (
                       <div className="flashcard-official-citation">
                         {officialExamUrl ? (
@@ -447,20 +482,33 @@ export function Flashcards({ questions, selectedYear, onSelectYear }) {
                         )}
                       </div>
                     )}
-                    {currentQ.references && <p className="flashcard-citation-detail">Cita usada: {currentQ.references}</p>}
+                    {currentQ.references && <p className="flashcard-citation-detail">Cita recuperada: {currentQ.references}</p>}
                     {referenceSources.length ? (
-                      <ul>{referenceSources.map((source) => (
-                        <li key={source.id}>
-                          <a href={source.url} target="_blank" rel="noopener noreferrer">
-                            <span><strong>{source.title}</strong><small>{source.citation}</small></span><ExternalLink size={14} aria-hidden="true" />
-                          </a>
-                          {source.sectionLabel && <small className="flashcard-source-sections">Apartados relacionados: {source.sectionLabel}</small>}
-                          {source.updates?.map((update) => <a key={update.url} className="flashcard-source-update" href={update.url} target="_blank" rel="noopener noreferrer">{update.label}<ExternalLink size={12} aria-hidden="true" /></a>)}
-                        </li>
-                      ))}</ul>
+                      <ul>{referenceSources.map((source) => {
+                        const pages = retrievedBySource.get(source.id) || [];
+                        const pdfHref = pages.length ? `${source.url}#page=${pages[0]}` : source.url;
+                        return (
+                          <li key={source.id}>
+                            <a href={pdfHref} target="_blank" rel="noopener noreferrer">
+                              <span>
+                                <strong>{source.title}</strong>
+                                <small>{source.citation}{pages.length ? ` · ${pages.length === 1 ? `Pág. PDF ${pages[0]}` : `Págs. PDF ${pages.join(', ')}`}` : ''}</small>
+                              </span>
+                              <ExternalLink size={14} aria-hidden="true" />
+                            </a>
+                            {source.sectionLabel && <small className="flashcard-source-sections">Alcance: {source.sectionLabel}</small>}
+                            {(source.pageUrl || (source.updates && source.updates.length > 0)) && (
+                              <div className="flashcard-source-links">
+                                {source.pageUrl && <a className="flashcard-source-update" href={source.pageUrl} target="_blank" rel="noopener noreferrer">Ficha oficial en gob.pe<ExternalLink size={12} aria-hidden="true" /></a>}
+                                {source.updates?.map((update) => <a key={update.url} className="flashcard-source-update" href={update.url} target="_blank" rel="noopener noreferrer">{update.label}<ExternalLink size={12} aria-hidden="true" /></a>)}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}</ul>
                     ) : (
                       !isOfficial && (
-                        <p>{currentQ.references ? `Referencia indicada: ${currentQ.references}.` : 'No hay una referencia normativa recuperada para esta tarjeta.'}</p>
+                        <p>{currentQ.references ? `Referencia preliminar: ${currentQ.references}. Contrasta con la norma vigente.` : 'No se recuperó una fuente oficial del MINSA/INS en el índice local para esta tarjeta.'}</p>
                       )
                     )}
                   </section>

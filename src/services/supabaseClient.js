@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 
 // Claves obtenidas exclusivamente desde variables de entorno seguras (.env / Netlify) o localStorage del usuario
-const ENV_SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
-const ENV_SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const ENV_SUPABASE_URL = import.meta.env?.VITE_SUPABASE_URL || '';
+const ENV_SUPABASE_ANON_KEY = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
 
 // Proyectos de Supabase que ya no existen: si quedaron guardados en el navegador se descartan
 const RETIRED_SUPABASE_HOSTS = ['sohwmpvtxnqyifsiomxo.supabase.co'];

@@ -146,7 +146,7 @@ export function AuthGate() {
                 </div>
                 <div className="auth-fact">
                   <dt className="visually-hidden">Normas</dt>
-                  <dd><strong>9</strong><span>normas y temas que más vienen</span></dd>
+                  <dd><strong>15</strong><span>documentos MINSA e INS indexados</span></dd>
                 </div>
               </dl>
             </div>
@@ -154,7 +154,7 @@ export function AuthGate() {
 
           <div className="auth-panel">
           <div id="auth-panel" className="auth-card" data-enter-card>
-            <h2>{authMode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}</h2>
+            <h3 className="auth-card-title">{authMode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}</h3>
             <p className="auth-card-sub">
               {authMode === 'login'
                 ? 'Tus respuestas, errores y simulacros se guardan en tu cuenta.'
@@ -325,6 +325,10 @@ export function AuthGate() {
                 </div>
               </li>
             </ul>
+            <a href="#auth-panel" className="btn-primary auth-section-cta">
+              <span>Entrar al simulador</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
           </div>
 
           <div className="preview-card" role="img" aria-busy={!previewQuestion} aria-label="Vista de una pregunta del examen SERUMS 2026-II respondida correctamente">
